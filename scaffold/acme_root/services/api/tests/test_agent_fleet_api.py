@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from api_support import AGENT_PROJECT_ID, build_container, enrol_operator
+from api_support import AGENT_PROJECT_ID, build_container, signed_in_operator
 
 from acme.om.agent_sessions.kinds import AgentSessionWorkKind
 from acme.om.agents.types.kind import AgentKind, DoneRule, TreeLimits
@@ -57,13 +57,13 @@ def container(tmp_path: Path) -> AppContainer:
 
 @pytest.fixture
 async def writer(client: httpx.AsyncClient, container: AppContainer) -> dict[str, str]:
-    headers, _ = await enrol_operator(client, container, "root@example.test", OperatorRole.WRITE)
+    headers = await signed_in_operator(client, container, "root@example.test", OperatorRole.WRITE)
     return headers
 
 
 @pytest.fixture
 async def reader(client: httpx.AsyncClient, container: AppContainer) -> dict[str, str]:
-    headers, _ = await enrol_operator(client, container, READER, OperatorRole.READ)
+    headers = await signed_in_operator(client, container, READER, OperatorRole.READ)
     return headers
 
 

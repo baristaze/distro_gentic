@@ -55,7 +55,10 @@ from acme.om.trust.root import TrustLayer
 from acme.om.trust.types.identities import Executor, ExecutorKind
 from acme.om.work.types.handler import WorkHandlerInterface
 from acme.workers.maintenance.agent_sessions import StalledOptions, StalledSessionsSweep
-from acme.workers.maintenance.deliveries import DeliveryProviderInterface
+from acme.workers.maintenance.deliveries import (
+    DeliveryProviderInterface,
+    SystemDeliveryProviderInterface,
+)
 from acme.workers.maintenance.feedback import FeedbackDeliveriesImpl
 from acme.workers.maintenance.loop import (
     AcrossStep,
@@ -355,8 +358,9 @@ class WorkerPlatform:
         }
 
     def providers(
-        self, engine: Mapping[str, DeliveryProviderInterface[Any]]
-    ) -> dict[str, DeliveryProviderInterface[Any]]:
+        self,
+        engine: Mapping[str, DeliveryProviderInterface[Any] | SystemDeliveryProviderInterface[Any]],
+    ) -> dict[str, DeliveryProviderInterface[Any] | SystemDeliveryProviderInterface[Any]]:
         """The engine's delivery providers, with the world's events beside
         them."""
         return {**engine, "feedback": FeedbackDeliveriesImpl(self.intake, self.agent_automations)}

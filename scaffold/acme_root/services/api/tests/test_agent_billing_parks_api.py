@@ -26,11 +26,11 @@ from api_support import (
     AGENT_PROJECT_ID,
     add_member,
     build_container,
-    enrol_operator,
     seed_matrix,
     seed_request,
     sign_in,
     sign_in_as,
+    signed_in_operator,
 )
 
 from acme.integrations.identity.twin import IdentityProviderTwinImpl
@@ -456,10 +456,10 @@ async def test_funds_that_cover_no_call_are_granted_by_an_operator_who_may_write
     agent_session_id = await case.started()
     await case.run(agent_session_id)
     assert (await case.parked_on(agent_session_id))["unlock"] == FUNDS_UNLOCK
-    reader, _ = await enrol_operator(
+    reader = await signed_in_operator(
         case.client, case.container, "sup@example.test", OperatorRole.READ
     )
-    writer, _ = await enrol_operator(
+    writer = await signed_in_operator(
         case.client, case.container, "ops@example.test", OperatorRole.WRITE
     )
     path = f"/v1/admin/orgs/{case.org_id}/grants"

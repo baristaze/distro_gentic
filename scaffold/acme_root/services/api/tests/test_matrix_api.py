@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 import pytest
-from api_support import OWNER, build_container, enrol_operator, seed_request, sign_in_as
+from api_support import OWNER, build_container, seed_request, sign_in_as, signed_in_operator
 
 from acme.integrations.model_providers import types as model_providers
 from acme.integrations.payments.twin import PaymentProviderTwinImpl
@@ -154,7 +154,7 @@ def a_result(fill: dict[str, Any], role: str, passed: bool = True) -> dict[str, 
 async def test_an_operator_publishes_a_version_once_its_fills_qualify(
     client: httpx.AsyncClient, container: AppContainer
 ) -> None:
-    writer, _ = await enrol_operator(client, container, "root@example.test", OperatorRole.WRITE)
+    writer = await signed_in_operator(client, container, "root@example.test", OperatorRole.WRITE)
     opus = {**OPUS, "efforts": ["high", "xhigh"]}
     staged = await client.post("/v1/admin/matrix/versions", headers=writer, json=a_version(opus))
     assert staged.status_code == 201, staged.text
@@ -197,8 +197,8 @@ async def test_staging_and_publishing_need_the_operators_write_and_a_tenant_reac
     client: httpx.AsyncClient, container: AppContainer, owner: dict[str, str]
 ) -> None:
     await seed_matrix(container.storage, container.managers, seed_request(), ())
-    reader, _ = await enrol_operator(client, container, "sup@example.test", OperatorRole.READ)
-    writer, _ = await enrol_operator(client, container, "root@example.test", OperatorRole.WRITE)
+    reader = await signed_in_operator(client, container, "sup@example.test", OperatorRole.READ)
+    writer = await signed_in_operator(client, container, "root@example.test", OperatorRole.WRITE)
     staged = await client.post("/v1/admin/matrix/versions", headers=writer, json=a_version(OPUS))
     number = staged.json()["number"]
 
@@ -234,7 +234,7 @@ async def test_staging_and_publishing_need_the_operators_write_and_a_tenant_reac
 async def test_an_operator_retires_a_model_and_no_version_naming_it_publishes(
     client: httpx.AsyncClient, container: AppContainer
 ) -> None:
-    writer, _ = await enrol_operator(client, container, "root@example.test", OperatorRole.WRITE)
+    writer = await signed_in_operator(client, container, "root@example.test", OperatorRole.WRITE)
     staged = await client.post("/v1/admin/matrix/versions", headers=writer, json=a_version(OPUS))
     version = staged.json()
     for role in version["roles"]:
@@ -267,7 +267,7 @@ async def test_an_operator_retires_a_model_and_no_version_naming_it_publishes(
 async def test_a_staged_shape_it_may_not_have_is_refused(
     client: httpx.AsyncClient, container: AppContainer
 ) -> None:
-    writer, _ = await enrol_operator(client, container, "root@example.test", OperatorRole.WRITE)
+    writer = await signed_in_operator(client, container, "root@example.test", OperatorRole.WRITE)
     twice = a_version(OPUS, OPUS)
     refused = await client.post("/v1/admin/matrix/versions", headers=writer, json=twice)
     assert refused.status_code == 422, refused.text
