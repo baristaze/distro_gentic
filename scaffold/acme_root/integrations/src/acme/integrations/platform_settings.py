@@ -40,7 +40,9 @@ class PlatformIntegrationsSettings(BaseSettings):
     # person who installed it; and the login of its bot, the platform's own
     # account there (`<slug>[bot]`). The secrets are process credentials,
     # injected at start; empty or "off" leaves one unset, and without any of
-    # these the forge is absent.
+    # these the forge is absent. The private key reaches every tenant's
+    # repositories, so a deployed process refuses it at boot: only the
+    # forge's own service holds it (ADR 2077).
     github_app_id: str = ""
     github_private_key: SecretStr | None = Field(default=None, repr=False)
     github_webhook_secret: SecretStr | None = Field(default=None, repr=False)
