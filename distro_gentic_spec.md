@@ -1123,6 +1123,30 @@ never reaches a customer's host; the per-session push token is minted
 for it ([Workspace Hosts](#workspace-hosts)). A workspace never holds a
 platform credential.
 
+A process's own credential is injected at start
+([Secrets][g-secrets]). One that reaches into every tenant's own
+systems, where nothing at the provider fences one tenant from
+another, and would give its holder reach it lacks, is held by an
+internal service of its own instead. The forge's App key is one,
+since one App serves every tenant's repositories. A runner, which
+reads what tenants and the internet send, never holds it, and neither
+does the gateway's process, which answers the internet. They reach
+the forge through that service, behind the integration interface they
+call today. The service exposes only the forge's operations the
+platform uses. It holds the App's own credentials, its key and its
+OAuth client, and no other outside credential. Like every process, it
+also holds the platform's own: its database credential, and the
+verifier of the internal credential it is called under. It checks
+there, from intake's mapping of installations to tenants, that the
+installation belongs to the caller's tenant. Until it runs, a
+deployed process refuses the key. A model key stays in the runner: it
+reaches spend, never a tenant's data, each call it signs is on a path
+a person waits on, and the budget gate bounds that spend before the
+call. The identity provider's key stays where it is used. The
+gateway's process already issues every tenant's sign-in, so the key
+adds no reach it lacks. The maintenance worker, which deletes a
+person at the provider, answers no one on the internet.
+
 ### The Tenant's Provider Keys
 
 `optional`
@@ -1534,6 +1558,7 @@ price table; and the threat model each deployment writes.
 [g-gateway]: https://github.com/baristaze/swe_guidelines/blob/v0.65.0/architecture.md#the-gateway
 [g-public]: https://github.com/baristaze/swe_guidelines/blob/v0.65.0/architecture.md#public-types
 [g-ids]: https://github.com/baristaze/swe_guidelines/blob/v0.65.0/architecture.md#identifiers
+[g-secrets]: https://github.com/baristaze/swe_guidelines/blob/v0.65.0/architecture.md#secrets
 [g-realtime]: https://github.com/baristaze/swe_guidelines/blob/v0.65.0/architecture.md#realtime-at-the-edge
 [g-client]: https://github.com/baristaze/swe_guidelines/blob/v0.65.0/architecture.md#client-rendering
 [g-buckets]: https://github.com/baristaze/swe_guidelines/blob/v0.65.0/architecture.md#buckets

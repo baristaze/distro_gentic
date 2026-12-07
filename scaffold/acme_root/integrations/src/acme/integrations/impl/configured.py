@@ -1,8 +1,8 @@
 """The integrations root that picks each provider from settings, and the
 root over providers a caller already built. A twin is refused in a
-deployed environment, the way the infra root refuses a local backend; the
-caller says whether the environment is one, from the settings it booted
-with."""
+deployed environment, the way the infra root refuses a local backend, and
+so is the forge's App key; the caller says whether the environment is one,
+from the settings it booted with."""
 
 from collections.abc import Mapping
 from datetime import timedelta
@@ -35,7 +35,9 @@ from acme.integrations.settings import IntegrationsSettings
 
 
 def refuse_unsafe(settings: IntegrationsSettings, environment: str, deployed: bool) -> None:
-    """A twin in a deployed environment is refused at boot, naming the setting."""
+    """A twin in a deployed environment is refused at boot, naming the setting.
+    So is the forge's App key, which no runner and no gateway process holds
+    (ADR 2077)."""
     if deployed and settings.identity_provider == "twin":
         raise UnsafeIntegration(
             f"ACME_IDENTITY_PROVIDER=twin is refused when ACME_ENVIRONMENT={environment}"
@@ -63,6 +65,12 @@ def refuse_unsafe(settings: IntegrationsSettings, environment: str, deployed: bo
     if deployed and settings.forge_twin_password is not None:
         raise UnsafeIntegration(
             f"ACME_FORGE_TWIN_PASSWORD is refused when ACME_ENVIRONMENT={environment}"
+        )
+    if deployed and settings.github_private_key is not None:
+        raise UnsafeIntegration(
+            f"ACME_GITHUB_PRIVATE_KEY is refused when ACME_ENVIRONMENT={environment}: "
+            "the App's key reaches every tenant's repositories, so only the forge's "
+            "own service holds it (ADR 2077)"
         )
 
 

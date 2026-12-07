@@ -61,8 +61,11 @@ rename can free.
 
 ## Consequences
 
-- A deployed environment opens real pull requests and posts to real
-  chat once its settings are set; until then it serves both as absent.
+- A deployed environment posts to real chat once its settings are set;
+  until then it serves the chat as absent. It opens real pull requests
+  once the forge's own service holds the App's key, which every other
+  deployed process refuses
+  ([ADR 2077](2077-the-forges-app-key-is-held-by-a-service-of-its-own-never-by-a-runner-or-the-gateways-process.md)).
 - Every gating suite still runs the twins, and the clients' tests run
   over recorded deliveries and answers. A test that reaches GitHub or
   Slack is marked `live` and runs by hand.

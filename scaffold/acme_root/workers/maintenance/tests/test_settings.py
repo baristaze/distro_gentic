@@ -104,7 +104,7 @@ LOCAL_DEFAULT_SERVES_THE_CLOUD = {
     "forge_integration": "follows integrations until a process that runs a loop is deployed",
     "chat_integration": "follows integrations until a process that runs a loop is deployed",
     "github_app_id": "the forge's GitHub App, none until a process that runs a loop is deployed",
-    "github_private_key": "the forge's GitHub App, none until a process that runs a loop is deployed",
+    "github_private_key": "the forge's App key, which a deployed process refuses (ADR 2077)",
     "github_webhook_secret": "the forge's GitHub App, none until a process that runs a loop is deployed",
     "github_client_id": "the forge's GitHub App, none until a process that runs a loop is deployed",
     "github_client_secret": "the forge's GitHub App, none until a process that runs a loop is deployed",
