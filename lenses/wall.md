@@ -293,3 +293,35 @@ PLC-10.)
 **Severity.** medium
 
 **Check.** review
+
+## WAL-14 The forge's App key is held by a service of its own alone
+
+**Principle.** A credential that reaches every tenant, at a system that
+cannot tell them apart, is held by an internal service of its own. The
+forge's App key is one: one App serves every tenant's repositories. A
+runner and the gateway's process never hold it, and reach the forge
+through that service. The service exposes only the forge's operations
+the platform uses, holds no other credential, and checks there that the
+installation belongs to the caller's tenant. Until it runs, a deployed
+process refuses the key. A model key stays in the runner: it reaches
+spend, never a tenant's data, its every call is on a path a person
+waits on, and the budget gate bounds that spend before the call.
+
+**Source.** Trust, Secrets by Placement.
+
+**Look for.** The settings a deployment hands each process, and every
+process that reads the App's private key; the refusal of the key at
+boot in a deployed environment (`refuse_unsafe`); the operations the
+forge's service exposes, the credentials it holds, and where it checks
+that the installation belongs to the caller's tenant.
+
+**Violation.** The App's private key handed to a runner, the gateway's
+process, or any deployed process but the forge's own service; a deployed
+process that boots with the key; a tenant check made only in the
+caller; a service that answers at the gateway, exposes an operation the
+platform does not use, or holds another credential. (A model key in the
+runner, or a credential whose reach is one tenant's, is no violation.)
+
+**Severity.** high
+
+**Check.** review
