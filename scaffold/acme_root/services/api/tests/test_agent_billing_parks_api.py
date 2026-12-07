@@ -262,7 +262,9 @@ def container(
     gate: MoneyGateImpl,
     payments: PaymentProviderTwinImpl,
 ) -> AppContainer:
-    integrations = IntegrationsOverImpl(IdentityProviderTwinImpl(), providers)
+    integrations = IntegrationsOverImpl(
+        IdentityProviderTwinImpl(), IdentityProviderTwinImpl(project="operators"), providers
+    )
     ports = PlatformPorts(
         spend_budget_gate=gate, kinds=ProductKinds(agents=(STEWARD,), tools=lambda _managers: ())
     )

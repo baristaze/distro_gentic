@@ -81,7 +81,10 @@ def container(tmp_path: Path) -> AppContainer:
     return build_container(
         tmp_path,
         integrations=IntegrationsOverImpl(
-            IdentityProviderTwinImpl(), absent_model_providers(), {"forge": forge, "chat": chat}
+            IdentityProviderTwinImpl(),
+            IdentityProviderTwinImpl(project="operators"),
+            absent_model_providers(),
+            {"forge": forge, "chat": chat},
         ),
     )
 

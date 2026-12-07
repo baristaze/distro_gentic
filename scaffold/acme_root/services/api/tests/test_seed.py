@@ -92,7 +92,10 @@ async def test_after_the_seed_a_session_in_each_seeded_org_pushes_and_opens_a_pu
     in either org goes through source control as the root wires it."""
     forge = IntegrationTwinImpl(FORGE)
     integrations = IntegrationsOverImpl(
-        IdentityProviderTwinImpl(), absent_model_providers(), {FORGE: forge}
+        IdentityProviderTwinImpl(),
+        IdentityProviderTwinImpl(project="operators"),
+        absent_model_providers(),
+        {FORGE: forge},
     )
     container = build_container(tmp_path, integrations=integrations)
     tenancy = container.managers.tenancy

@@ -302,7 +302,10 @@ def wired(
     lookup = Lookup()
     chat, forge = IntegrationTwinImpl("chat"), IntegrationTwinImpl("forge")
     integrations = IntegrationsOverImpl(
-        IdentityProviderAbsentImpl(), providers, {"chat": chat, "forge": forge}
+        IdentityProviderAbsentImpl(),
+        IdentityProviderAbsentImpl(),
+        providers,
+        {"chat": chat, "forge": forge},
     )
     catalog: tuple[ToolInterface, ...] = (
         lookup,

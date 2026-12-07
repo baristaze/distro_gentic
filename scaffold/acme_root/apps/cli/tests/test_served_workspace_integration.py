@@ -122,7 +122,9 @@ async def a_runner(api: Stack, remote: Path | None = None) -> RunnerContainer:
         SETTINGS,
         storage,
         api.container.infra,
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), scripted_model_providers()
+        ),
         ports=PlatformPorts(
             workspace_agent_projects=on_disk,
             kinds=ProductKinds(agents=(KIND, ON_VMS), tools=lambda _: TOOLS),

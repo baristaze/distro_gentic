@@ -50,7 +50,9 @@ def container(tmp_path: Path, providers: ModelProvidersInterface) -> AppContaine
         settings,
         StorageMemoryImpl(),
         InfraLocalImpl(tmp_path),
-        IntegrationsOverImpl(IdentityProviderTwinImpl(), providers),
+        IntegrationsOverImpl(
+            IdentityProviderTwinImpl(), IdentityProviderTwinImpl(project="operators"), providers
+        ),
         platform_agents=PlatformAgents(corpus=CORPUS),
     )
 
@@ -132,14 +134,22 @@ def test_a_local_stack_that_ships_the_platforms_agents_offers_no_example_beside_
         settings,
         StorageMemoryImpl(),
         InfraLocalImpl(tmp_path),
-        IntegrationsOverImpl(IdentityProviderTwinImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderTwinImpl(),
+            IdentityProviderTwinImpl(project="operators"),
+            scripted_model_providers(),
+        ),
         platform_agents=PlatformAgents(corpus=CORPUS),
     )
     bare = AppContainer.over(
         settings,
         StorageMemoryImpl(),
         InfraLocalImpl(tmp_path),
-        IntegrationsOverImpl(IdentityProviderTwinImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderTwinImpl(),
+            IdentityProviderTwinImpl(project="operators"),
+            scripted_model_providers(),
+        ),
     )
 
     names = {kind.name for kind in shipped.managers.kinds.kinds}

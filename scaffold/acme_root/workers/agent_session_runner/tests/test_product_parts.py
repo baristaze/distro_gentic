@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from api_support import TOTP_KEY, seed_request, sign_in_as
+from api_support import seed_request, sign_in_as
 from httpx import ASGITransport
 from runner_support import SONNET, answers
 
@@ -78,7 +78,11 @@ def processes(
     folder = ledger_folder(tmp_path / "kinds") if request.param == "folder" else None
     storage = StorageMemoryImpl()
     infra = InfraLocalImpl(tmp_path)
-    providers = IntegrationsOverImpl(IdentityProviderTwinImpl(), scripted_model_providers())
+    providers = IntegrationsOverImpl(
+        IdentityProviderTwinImpl(),
+        IdentityProviderTwinImpl(project="operators"),
+        scripted_model_providers(),
+    )
 
     def integrations(*_: object) -> IntegrationsInterface:
         return providers
@@ -92,9 +96,7 @@ def processes(
         monkeypatch.setattr(module, "StoragePostgresImpl", lambda *_, **__: storage)
     local = {"_env_file": None, "environment": "local"}
     return Processes(
-        api=AppContainer.build(
-            ApiSettings.model_validate({**local, "totp_encryption_key": TOTP_KEY})
-        ),
+        api=AppContainer.build(ApiSettings.model_validate(local)),
         runner=RunnerContainer.build(
             AgentSessionRunnerSettings.model_validate({**local, "runner_id": "runner-test"})
         ),

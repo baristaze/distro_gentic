@@ -212,7 +212,9 @@ async def runner(api: Stack, image: str, vms: VmsLimaImpl) -> AsyncIterator[Runn
         settings,
         postgres(),
         infra,
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), scripted_model_providers()
+        ),
         ports=PlatformPorts(kinds=ProductKinds(agents=(KIND,), tools=lambda _: TOOLS)),
     )
     yield container

@@ -51,7 +51,9 @@ def runner(
         settings,
         storage or StorageMemoryImpl(),
         InfraLocalImpl(tmp_path),
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), scripted_model_providers()
+        ),
         ports=ports or PlatformPorts(work_product=work_product),
     )
 

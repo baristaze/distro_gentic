@@ -226,6 +226,7 @@ async def placed(
         api.container.infra,
         IntegrationsOverImpl(
             IdentityProviderAbsentImpl(),
+            IdentityProviderAbsentImpl(),
             scripted_model_providers(),
             {"forge": forge},
         ),
