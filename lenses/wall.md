@@ -296,16 +296,16 @@ PLC-10.)
 
 ## WAL-14 The forge's App key is held by a service of its own alone
 
-**Principle.** A credential that reaches every tenant, at a system that
-cannot tell them apart, is held by an internal service of its own. The
-forge's App key is one: one App serves every tenant's repositories. A
-runner and the gateway's process never hold it, and reach the forge
-through that service. The service exposes only the forge's operations
-the platform uses, holds no other credential, and checks there that the
-installation belongs to the caller's tenant. Until it runs, a deployed
-process refuses the key. A model key stays in the runner: it reaches
-spend, never a tenant's data, its every call is on a path a person
-waits on, and the budget gate bounds that spend before the call.
+**Principle.** A credential that reaches into every tenant's systems,
+where nothing at the provider fences tenants apart, and would widen its
+holder's reach, is held by an internal service of its own. The forge's
+App key is one. A runner and the gateway's process never hold it; they
+call that service. It exposes only the forge's operations the platform
+uses, holds no outside credential but the App's (the platform's own do
+not count), and checks there that the installation belongs to the
+caller's tenant. Until it runs, a deployed process refuses the key. A
+model key stays in the runner: it reaches spend, never a tenant's data,
+on a path a person waits on, and the budget gate bounds it first.
 
 **Source.** Trust, Secrets by Placement.
 
@@ -319,8 +319,10 @@ that the installation belongs to the caller's tenant.
 process, or any deployed process but the forge's own service; a deployed
 process that boots with the key; a tenant check made only in the
 caller; a service that answers at the gateway, exposes an operation the
-platform does not use, or holds another credential. (A model key in the
-runner, or a credential whose reach is one tenant's, is no violation.)
+platform does not use, or holds an outside credential not the App's. (A
+model key in the runner, the identity provider's key in the gateway's
+process or the maintenance worker, the platform's own credentials in the
+service, or a credential whose reach is one tenant's, is no violation.)
 
 **Severity.** high
 
