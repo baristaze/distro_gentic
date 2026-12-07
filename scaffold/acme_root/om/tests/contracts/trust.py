@@ -254,7 +254,9 @@ def trusted(
     managers = build_platform_managers(
         storage,
         infra,
-        integrations=IntegrationsOverImpl(IdentityProviderAbsentImpl(), providers),
+        integrations=IntegrationsOverImpl(
+            IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), providers
+        ),
         platform_root_options=PlatformRootOptions(
             tools_layer=layer.tools,
             product_kinds=product_kinds,

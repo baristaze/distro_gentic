@@ -48,7 +48,7 @@ async def test_the_runners_claim_and_the_sweeps_pass_over_a_support_assistants_s
         ),
         storage,
         infra,
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), providers),
+        IntegrationsOverImpl(IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), providers),
         platform_agents=agents,
     )
     managers = container.managers

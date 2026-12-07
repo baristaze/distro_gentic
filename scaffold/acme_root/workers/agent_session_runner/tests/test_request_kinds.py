@@ -70,7 +70,7 @@ async def test_recovery_and_the_sweep_leave_a_request_kinds_session_alone(
         ),
         storage,
         infra,
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), providers),
+        IntegrationsOverImpl(IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), providers),
         ports=ports,
     )
     rctx = RequestContext(request_id=new_id(), app=APP)
@@ -131,7 +131,7 @@ async def test_a_loop_item_for_a_request_kinds_session_is_completed_unrun(
         ),
         storage,
         infra,
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), providers),
+        IntegrationsOverImpl(IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), providers),
         ports=PlatformPorts(
             kinds=ProductKinds(
                 agents=(READER,),

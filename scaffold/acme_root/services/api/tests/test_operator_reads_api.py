@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
-from api_support import enrol_operator
+from api_support import signed_in_operator
 
 from acme.integrations.payments.twin import PaymentProviderTwinImpl
 from acme.om.agent_billing.impl.manager import MAX_ENTRIES
@@ -27,7 +27,7 @@ async def test_a_read_operator_reads_a_scenarios_trend_and_one_run(
     benchmarks = container.managers.benchmarks
     held = await benchmarks.record(operator(), make_trials([0, 0], [0, 7]))
     regressed = await benchmarks.record(operator(), make_trials([0, 3], [0, 0]))
-    reader, _ = await enrol_operator(client, container, "sup@example.test", OperatorRole.READ)
+    reader = await signed_in_operator(client, container, "sup@example.test", OperatorRole.READ)
 
     trend = await client.get("/v1/admin/benchmarks?scenario=orders-vanish", headers=reader)
     assert trend.status_code == 200, trend.text
@@ -57,7 +57,7 @@ async def test_a_read_operator_reads_the_ledger_of_the_tenant_it_names(
     )
     granter = operator()
     grant = await agent_billing.grant_units(granter, org_id, 500, "a pilot")
-    reader, _ = await enrol_operator(client, container, "sup@example.test", OperatorRole.READ)
+    reader = await signed_in_operator(client, container, "sup@example.test", OperatorRole.READ)
 
     ledger = await client.get(f"/v1/admin/orgs/{org_id}/spend-ledger", headers=reader)
     assert ledger.status_code == 200, ledger.text
@@ -115,7 +115,7 @@ async def test_an_operator_reads_one_sessions_entries_among_more_than_a_read_hol
             granted_by=by,
         )
         await ledger.post_grant(org_id, grant)
-    reader, _ = await enrol_operator(client, container, "sup@example.test", OperatorRole.READ)
+    reader = await signed_in_operator(client, container, "sup@example.test", OperatorRole.READ)
     path = f"/v1/admin/orgs/{org_id}/spend-ledger"
 
     newest = await client.get(f"{path}?limit=1000", headers=reader)

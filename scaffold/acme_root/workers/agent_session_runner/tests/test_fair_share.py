@@ -111,7 +111,9 @@ async def test_a_tenant_at_its_tiers_share_is_passed_over_while_anothers_loop_is
         ),
         storage,
         InfraLocalImpl(tmp_path),
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), scripted_model_providers()
+        ),
         ports=PlatformPorts(kinds=ProductKinds(agents=ABSENT, tools=lambda _managers: TOOLS)),
         placement_options=PlacementOptions(tier_shares=(TierShare(tier=tier, share=1),)),
     )

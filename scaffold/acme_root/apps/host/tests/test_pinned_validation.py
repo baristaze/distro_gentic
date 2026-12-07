@@ -198,7 +198,9 @@ def runner(storage: StorageInterface, api: Stack, where: Path) -> Runner:
         SETTINGS,
         storage,
         api.container.infra,
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), scripted_model_providers()
+        ),
         ports=PlatformPorts(
             workspace_agent_projects=OnDisk(repository),
             work_product=work,

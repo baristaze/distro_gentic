@@ -5,7 +5,7 @@ from datetime import datetime
 from acme.infra.queues import Queues, QueuesInterface
 from acme.integrations.events import Acknowledged, IntegrationInterface
 from acme.integrations.exceptions import DeliveryRefused
-from acme.integrations.identity import IdentityProviderInterface
+from acme.integrations.identity import IdentityProjectInterface, IdentityProviderInterface
 from acme.om.base import utcnow
 from acme.om.context import RequestContext
 from acme.om.evidence.types.provenance import Provenance
@@ -18,19 +18,21 @@ from acme.services.api.types.common import DeliveryReceivedView
 
 class WebhooksServiceImpl(WebhooksServiceInterface):
     """The edge of an outside producer: the check, then the queue. What the
-    delivery means is the worker's to apply, under the org it names: for an
-    integration's, the tenant that connected the installation it came
-    through."""
+    delivery means is the worker's to apply: under the org it names, for an
+    integration's the tenant that connected the installation it came
+    through, or, for the operators' project, under the system scope."""
 
     def __init__(
         self,
         identity: IdentityProviderInterface,
+        operator_identity: IdentityProjectInterface,
         queues: QueuesInterface,
         integrations: Callable[[str], IntegrationInterface],
         intake: IntakeManagerInterface,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self._identity = identity
+        self._operators = operator_identity
         self._queues = queues
         self._integrations = integrations
         self._intake = intake
@@ -39,10 +41,24 @@ class WebhooksServiceImpl(WebhooksServiceInterface):
     async def receive_identity(
         self, rctx: RequestContext, delivery: SignedDelivery
     ) -> DeliveryReceivedView:
-        verified = self._identity.verify_delivery(delivery.payload, delivery.signature)
+        return await self._queue(rctx, self._identity, "identity", delivery)
+
+    async def receive_operator_identity(
+        self, rctx: RequestContext, delivery: SignedDelivery
+    ) -> DeliveryReceivedView:
+        return await self._queue(rctx, self._operators, "operator_identity", delivery)
+
+    async def _queue(
+        self,
+        rctx: RequestContext,
+        project: IdentityProjectInterface,
+        provider: str,
+        delivery: SignedDelivery,
+    ) -> DeliveryReceivedView:
+        verified = project.verify_delivery(delivery.payload, delivery.signature)
         body = {
             "idempotency_key": str(verified.key),
-            "provider": "identity",
+            "provider": provider,
             "delivery": verified.model_dump(mode="json"),
         }
         await self._queues.send(

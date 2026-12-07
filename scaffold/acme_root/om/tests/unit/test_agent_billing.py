@@ -51,7 +51,6 @@ from acme.om.base import new_id
 from acme.om.context import (
     AppContext,
     AppType,
-    OperatorPermission,
     OperatorRole,
     RequestContext,
     TenantContext,
@@ -290,9 +289,9 @@ async def test_an_operator_reads_the_ledger_of_the_tenant_it_names_under_its_rea
     assert len(cut.items) == 2 and cut.has_more
     elsewhere = await money.agent_billing.get_entries(reader, new_id(), limit=50)
     assert elsewhere.items == () and not elsewhere.has_more
-    minting = reader.model_copy(update={"permissions": frozenset({OperatorPermission.MINT})})
+    unread = reader.model_copy(update={"permissions": frozenset()})
     with pytest.raises(NotAuthorized):
-        await money.agent_billing.get_entries(minting, org, limit=50)
+        await money.agent_billing.get_entries(unread, org, limit=50)
 
 
 async def test_the_buckets_are_drawn_in_their_fixed_order_and_prepaid_differs_only_in_which_pays(

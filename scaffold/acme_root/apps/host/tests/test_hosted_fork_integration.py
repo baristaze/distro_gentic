@@ -149,7 +149,9 @@ def runner_over(api: Stack, kind: AgentKind) -> RunnerContainer:
         SETTINGS,
         postgres(),
         api.container.infra,
-        IntegrationsOverImpl(IdentityProviderAbsentImpl(), scripted_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderAbsentImpl(), IdentityProviderAbsentImpl(), scripted_model_providers()
+        ),
         ports=PlatformPorts(kinds=ProductKinds(agents=(kind,), tools=lambda _: TOOLS)),
     )
 

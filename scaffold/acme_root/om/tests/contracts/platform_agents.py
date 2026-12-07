@@ -218,7 +218,10 @@ def platform_over(
     agent_automations: list[AgentAutomationsManagerInterface] = []
     intakes: list[IntakeManagerInterface] = []
     integrations = IntegrationsOverImpl(
-        IdentityProviderAbsentImpl(), providers, {} if forge is None else {FORGE: forge}
+        IdentityProviderAbsentImpl(),
+        IdentityProviderAbsentImpl(),
+        providers,
+        {} if forge is None else {FORGE: forge},
     )
     managers = build_platform_managers(
         storage,
