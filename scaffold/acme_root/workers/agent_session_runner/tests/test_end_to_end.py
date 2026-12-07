@@ -310,7 +310,11 @@ async def a_stack(tmp_path: Path, kinds: tuple[AgentKind, ...]) -> AsyncIterator
         settings,
         postgres_storage(settings),
         InfraConfiguredImpl(settings),
-        IntegrationsOverImpl(IdentityProviderTwinImpl(), absent_model_providers()),
+        IntegrationsOverImpl(
+            IdentityProviderTwinImpl(),
+            IdentityProviderTwinImpl(project="operators"),
+            absent_model_providers(),
+        ),
         ports=PlatformPorts(kinds=ProductKinds(agents=kinds)),
         platform_agents=PlatformAgents(corpus=read_corpus(REPO)),
     )

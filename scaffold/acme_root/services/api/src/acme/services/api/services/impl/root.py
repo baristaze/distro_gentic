@@ -120,6 +120,7 @@ def build_services(
         tenancy=TenancyServiceImpl(managers.tenancy),
         webhooks=WebhooksServiceImpl(
             integrations.get_identity_provider(),
+            integrations.get_operator_identity_provider(),
             infra.get_queues(),
             integrations.get_integration,
             intake,

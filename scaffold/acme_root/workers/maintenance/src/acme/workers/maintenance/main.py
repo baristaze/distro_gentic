@@ -41,6 +41,7 @@ from acme.workers.maintenance.deliveries import (
     DeliveryConsumer,
     DeliveryOptions,
     IdentityDeliveriesImpl,
+    OperatorIdentityDeliveriesImpl,
 )
 from acme.workers.maintenance.handler import NoopHandlerImpl
 from acme.workers.maintenance.health import Probe, WorkerHttpServer
@@ -217,7 +218,10 @@ def build_consumer(container: WorkerContainer) -> DeliveryConsumer:
         queues=container.infra.get_queues(),
         tenancy=container.managers.tenancy,
         providers=container.platform.providers(
-            {"identity": IdentityDeliveriesImpl(container.managers.change_events)}
+            {
+                "identity": IdentityDeliveriesImpl(container.managers.change_events),
+                "operator_identity": OperatorIdentityDeliveriesImpl(container.managers.tenancy),
+            }
         ),
         options=DeliveryOptions(worker_id=container.settings.worker_id),
     )

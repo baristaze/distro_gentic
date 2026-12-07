@@ -16,7 +16,7 @@ from acme.integrations.events.slack import SlackImpl
 from acme.integrations.events.slack_wire import CHAT
 from acme.integrations.events.twin import FORGE, IntegrationTwinImpl
 from acme.integrations.exceptions import ProviderUnavailable, UnsafeIntegration
-from acme.integrations.identity import IdentityProviderInterface
+from acme.integrations.identity import IdentityProviderInterface, OperatorIdentityProviderInterface
 from acme.integrations.identity.absent import IdentityProviderAbsentImpl
 from acme.integrations.identity.twin import IdentityProviderTwinImpl
 from acme.integrations.identity.workos import IdentityProviderWorkOSImpl
@@ -237,22 +237,52 @@ def identity_provider_for(settings: IntegrationsSettings) -> IdentityProviderInt
     return IdentityProviderAbsentImpl()
 
 
+def operator_identity_provider_for(
+    settings: IntegrationsSettings,
+) -> OperatorIdentityProviderInterface:
+    """The operators' project, from the same choice of provider. A process
+    with its client id and no key signs operators in and creates nobody;
+    the grant job holds the key."""
+    if settings.identity_provider == "twin":
+        return IdentityProviderTwinImpl(project="operators")
+    if settings.identity_provider == "workos":
+        if not settings.workos_operators_client_id:
+            return IdentityProviderAbsentImpl("ACME_WORKOS_OPERATORS_CLIENT_ID is not set")
+        key = settings.workos_operators_api_key
+        secret = settings.workos_operators_webhook_secret
+        return IdentityProviderWorkOSImpl(
+            client_id=settings.workos_operators_client_id,
+            api_key=None if key is None else key.get_secret_value(),
+            base_url=settings.workos_base_url,
+            timeout=timedelta(seconds=settings.workos_timeout_seconds),
+            webhook_secret=None if secret is None else secret.get_secret_value(),
+            project="operators",
+        )
+    return IdentityProviderAbsentImpl()
+
+
 class IntegrationsOverImpl(IntegrationsInterface):
     """The root over providers already built: a test's twins, or the absent
-    providers of a process that signs nobody in and calls no model."""
+    providers of a process that signs nobody in, one for each project, and
+    calls no model."""
 
     def __init__(
         self,
         identity: IdentityProviderInterface,
+        operator_identity: OperatorIdentityProviderInterface,
         model_providers: ModelProvidersInterface,
         integrations: Mapping[str, IntegrationInterface] | None = None,
     ) -> None:
         self._identity = identity
+        self._operator_identity = operator_identity
         self._model_providers = model_providers
         self._integrations = dict(integrations or {})
 
     def get_identity_provider(self) -> IdentityProviderInterface:
         return self._identity
+
+    def get_operator_identity_provider(self) -> OperatorIdentityProviderInterface:
+        return self._operator_identity
 
     def get_model_providers(self) -> ModelProvidersInterface:
         return self._model_providers
@@ -265,16 +295,23 @@ class IntegrationsOverImpl(IntegrationsInterface):
 
     def describe(self) -> list[str]:
         held = [integration.describe() for integration in self._integrations.values()]
-        return [self._identity.describe(), *self._model_providers.describe(), *held]
+        return [
+            self._identity.describe(),
+            self._operator_identity.describe(),
+            *self._model_providers.describe(),
+            *held,
+        ]
 
     async def start(self) -> None:
         await self._identity.start()
+        await self._operator_identity.start()
         await self._model_providers.start()
         for integration in self._integrations.values():
             await integration.start()
 
     async def close(self) -> None:
         await self._identity.close()
+        await self._operator_identity.close()
         await self._model_providers.close()
         for integration in self._integrations.values():
             await integration.close()
@@ -282,7 +319,25 @@ class IntegrationsOverImpl(IntegrationsInterface):
 
 def absent_integrations() -> IntegrationsInterface:
     """The root of a process that signs nobody in and calls no model."""
-    return IntegrationsOverImpl(IdentityProviderAbsentImpl(), absent_model_providers())
+    return IntegrationsOverImpl(
+        IdentityProviderAbsentImpl(),
+        IdentityProviderAbsentImpl("no operators' identity project is configured"),
+        absent_model_providers(),
+    )
+
+
+def operators_only(
+    settings: IntegrationsSettings, environment: str, deployed: bool
+) -> IntegrationsInterface:
+    """The root of the grant job, which signs nobody in, calls no model, and
+    creates each operator in the operators' project: that project alone,
+    with its key, and the customers' absent."""
+    refuse_unsafe(settings, environment, deployed)
+    return IntegrationsOverImpl(
+        IdentityProviderAbsentImpl("the grant job signs nobody in"),
+        operator_identity_provider_for(settings),
+        absent_model_providers(),
+    )
 
 
 class IntegrationsConfiguredImpl(IntegrationsOverImpl):
@@ -290,6 +345,7 @@ class IntegrationsConfiguredImpl(IntegrationsOverImpl):
         refuse_unsafe(settings, environment, deployed)
         super().__init__(
             identity_provider_for(settings),
+            operator_identity_provider_for(settings),
             model_providers_for(settings),
             integrations_for(settings),
         )

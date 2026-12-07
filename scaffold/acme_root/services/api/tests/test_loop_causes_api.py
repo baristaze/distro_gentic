@@ -92,7 +92,9 @@ def providers() -> ModelProvidersInterface:
 def container(tmp_path: Path, providers: ModelProvidersInterface) -> AppContainer:
     # Local, where a twin plays the workspace and a session needs no agent project
     # with a repository to clone: anywhere else a host holds the workspace.
-    integrations = IntegrationsOverImpl(IdentityProviderTwinImpl(), providers)
+    integrations = IntegrationsOverImpl(
+        IdentityProviderTwinImpl(), IdentityProviderTwinImpl(project="operators"), providers
+    )
     return build_container(
         tmp_path,
         integrations=integrations,
