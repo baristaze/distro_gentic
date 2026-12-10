@@ -113,9 +113,7 @@ def test_a_process_run_from_the_tree_on_the_example_env_as_it_stands_ships_the_a
     assert shipped is not None and shipped.corpus.documents
 
 
-def test_each_container_of_the_compose_stack_that_ships_the_agents_names_its_images_corpus() -> (
-    None
-):
+def test_each_container_of_the_compose_stack_names_the_corpus_its_image_carries() -> None:
     """The API and the maintenance worker in the compose stack name the
     folder their image carries the knowledge map under, as a deployed
     environment names it."""
@@ -126,7 +124,8 @@ def test_each_container_of_the_compose_stack_that_ships_the_agents_names_its_ima
         build = service.get("build")
         if build is None:
             continue
-        dockerfile = (root / "deployment/local" / build["context"] / build["dockerfile"]).read_text()
+        path = root / "deployment/local" / build["context"] / build["dockerfile"]
+        dockerfile = path.read_text()
         if ships_the_agents(dockerfile):
             named[name] = (service["environment"].get("ACME_CORPUS_ROOT"), workdirs(dockerfile))
 
