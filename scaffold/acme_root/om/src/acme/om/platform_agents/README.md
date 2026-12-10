@@ -27,7 +27,7 @@ calls, and holds its workspace warm for a while after a loop.
   each one (`ProductKinds.folders`). A check holds every folder: its
   prompts to their lock, and its texts to their bounds and to the
   lever checks.
-- **Toolsets**: the platform's tools in ten groups a kind takes whole.
+- **Toolsets**: the platform's tools in eleven groups a kind takes whole.
   `files` lists, reads, and searches a workspace; `code` changes its
   files and runs commands; `agent_knowledge` searches and reads what the
   team knows; `work_product` validates, opens the pull request, and
@@ -35,8 +35,10 @@ calls, and holds its workspace warm for a while after a loop.
   `records` is the assistant's readers; `handoff` hands work to an
   software engineer; `tool_outputs` reads back a result kept outside the
   window; `review` reads a pull request and its files at its head, notes
-  findings, and submits a review; and `operations` reads the tenant's
-  hosts and its budgets' spend. Every shipped
+  findings, and submits a review; `operations` reads the tenant's
+  hosts and its budgets' spend; and `validation_sessions` starts a
+  validation session at a commit a lead's change delivered, and reads
+  its verdict. Every shipped
   kind is built from them, and names alone a tool whose toolset would
   give it more than it may call: analysis runs commands and edits
   nothing. A kind built from toolsets renders the same tool definitions
@@ -134,7 +136,10 @@ calls, and holds its workspace warm for a while after a loop.
   the others, such as a software engineer on a change and the reviewer
   on its pull request, and answers with their reports. It holds every
   tool of the kinds it starts, since a child's tools are cut to its
-  parent's. It is no kind of its own here.
+  parent's. With `validation_sessions`, it validates the commit its
+  change delivered on a fresh executor, and reads the verdict before it
+  answers. It is no kind of its own here, so no shipped kind takes that
+  toolset.
 - **The assistant's readers**, each a tool that reads through the asking
   person's own context: `list_agent_sessions`, by status, park reason, and
   agent project, newest first; `read_agent_session`, where one stands, each
@@ -224,11 +229,17 @@ calls, and holds its workspace warm for a while after a loop.
   person's push on either finds the session ([intake](../intake/README.md)).
 - **Start a validation session.** A member who may write asks for a
   check at a delivered commit, with its checks from a base, as a CI job
-  asks through the API. A check its agent project's policy does not
-  declare is refused before anything is written, and so is an agent
-  project whose policy is another tenant's. Its `VALIDATION` work goes
-  on the platform's own lane of the [work queue](../work/README.md) in
-  the same write, and the platform's worker claims it.
+  asks through the API. A lead asks through `start_validation_session`,
+  naming only the commit and the check. The agent project is its
+  session's, the commit must be one the platform validated as the head
+  of its session or of a sub-agent below it, and the base is the one
+  that validation read
+  ([ADR 2079](../../../../../docs/adr/2079-a-lead-starts-a-validation-session-at-a-commit-its-own-tree-delivered.md)).
+  Either way, a check its agent project's policy does not declare is
+  refused before anything is written, and so is an agent project whose
+  policy is another tenant's. Its `VALIDATION` work goes on the
+  platform's own lane of the [work queue](../work/README.md) in the same
+  write, and the platform's worker claims it.
 - **Run it.** The worker runs the check through the
   [evidence](../evidence/README.md) on a fresh executor: an instance
   nobody used, holding the delivered commit with the protected paths
@@ -249,6 +260,10 @@ calls, and holds its workspace warm for a while after a loop.
   says `refused` rather than waiting. Work that fails on its last
   attempt for any other reason refuses the session too, with the
   error's class, and still fails for good.
+- **Read its verdict.** A member reads a session through the API, and a
+  lead through `read_validation_session`, which waits while the check
+  waits or runs and answers before its call's deadline. Both answer the
+  one verdict the manager reads (`get_verdict`).
 - **Purge.** A tenant deleted past its retention loses its validation
   sessions.
 
@@ -306,6 +321,10 @@ calls, and holds its workspace warm for a while after a loop.
   little; a product's grace past it is refused.
 - **Nothing routes.** A person chooses an agent by choosing the session
   they type in.
+- **A lead validates only what its own change delivered.** The model
+  names no agent project and no base. A commit that no session of the
+  lead's tree delivered as a head the platform validated is refused,
+  and so is another tenant's.
 - **Every validation session belongs to one org.**
 
 ## How another namespace composes it
