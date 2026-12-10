@@ -66,12 +66,15 @@ claimant outside the platform, on its group's lane, would make the
 platform's evidence wait on a domain it does not hold. It names its
 agent project, a check its agent project's policy declares, the
 delivered commit it runs at, and the base its checks, fixtures, and
-runner come from. Starting one writes it and asks for one `VALIDATION`
-item on the platform's own lane in the same commit. The maintenance
-worker claims it and runs the check through the evidence namespace on
-the executor. Finishing the session names the execution record the run
-wrote, the record every run is. A session runs its check once: a run
-kept before a crash is answered again, never run again.
+runner come from, and, when its start names one, the session whose work
+it validates, whose pin its check runs on ([ADR
+2062](2062-a-validations-checks-run-on-the-base-its-session-pinned-with-no-egress.md)).
+Starting one writes it and asks for one `VALIDATION` item on the
+platform's own lane in the same commit. The maintenance worker claims it
+and runs the check through the evidence namespace on the executor.
+Finishing the session names the execution record the run wrote, the
+record every run is. A session runs its check once: a run kept before a
+crash is answered again, never run again.
 
 ## Consequences
 
