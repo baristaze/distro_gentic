@@ -109,18 +109,24 @@ class EvidenceManagerInterface(ABC):
         check: str,
         version: str,
         source: str,
+        *,
+        work_of: UUID | None = None,
     ) -> Validation:
         """System-internal: one check the agent project's policy declares, run
         on a fresh executor at `version`, with the checks, fixtures, and
         runner from `source`, for `agent_session_id`, a session with no agent (a
-        validation session). It runs once, or, when a requirement rates it,
+        validation session). With `work_of`, the session whose work it
+        validates, the executor runs it on that session's pin, its base and
+        its side of its tenant's wall, as that session's own validation
+        runs. It runs once, or, when a requirement rates it,
         its declared trials, stopping where the rate's rule stops them. What
         it wrote is kept as `validate` keeps it. A session runs its check
         once: asked again, it answers the validation it kept and runs
         nothing. Refused before anything runs
         (`PreconditionFailed`) when the agent project declares no policy, the
-        policy declares no such check, or the executor cannot run it; its
-        results are refused as `validate` refuses them."""
+        policy declares no such check, the executor cannot run it, or
+        `work_of` is no session of the agent project in the caller's tenant;
+        its results are refused as `validate` refuses them."""
         ...
 
     @abstractmethod

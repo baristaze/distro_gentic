@@ -32,7 +32,9 @@ class PlatformAgentsManagerInterface(ABC):
         policy declares no such check (`ValidationFailed`). A start asked
         again under the same id, of a check still declared, answers the
         session as stored. A start on an API key records the key, so its
-        run acts no higher than the key's role."""
+        run acts no higher than the key's role. A start that names the
+        session whose work it validates records that session, so its check
+        runs where that session's own validation runs."""
         ...
 
     @abstractmethod
@@ -58,16 +60,18 @@ class PlatformAgentsManagerInterface(ABC):
         or its declared trials when a requirement rates it), and the session
         finished with the execution record its last run wrote. The check
         runs under its starter's live context, at the role they hold now
-        capped by the API key they started it on, never the service role. A
-        finished session runs nothing. Asked again after the run was kept,
-        it runs nothing more and finishes with that run. A check that cannot
-        run here, for good (its agent project's policy no longer declares it, no
-        executor offers what it needs, its starter may no longer write, or
-        the key no longer holds), refuses the session with that reason
-        (`refuse_validation`) and raises `PreconditionFailed`; a refused
-        session runs nothing and raises it again. Any other error is raised
-        as it is, for the queue to retry; its handler refuses the session
-        on the work's last attempt."""
+        capped by the API key they started it on, never the service role,
+        and on the pin of the session whose work it validates, if it names
+        one. A finished session runs nothing. Asked again after the run was
+        kept, it runs nothing more and finishes with that run. A check that
+        cannot run here, for good (its agent project's policy no longer
+        declares it, no executor offers what it needs, its starter may no
+        longer write, the key no longer holds, or the session whose work it
+        validates is no longer the agent project's), refuses the session
+        with that reason (`refuse_validation`) and raises
+        `PreconditionFailed`; a refused session runs nothing and raises it
+        again. Any other error is raised as it is, for the queue to retry;
+        its handler refuses the session on the work's last attempt."""
         ...
 
     @abstractmethod

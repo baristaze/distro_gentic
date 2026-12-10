@@ -2,8 +2,11 @@
 on a fresh executor. It is work on the same queue an agent's work takes,
 and its run is the same execution record an agent's validation writes. The
 session holds which of its agent project's checks it runs, at which commit and
-from which protected source, the API key its starter started it on, if
-one, and, once the run is recorded, which record it is. A check that
+from which protected source, the session whose work it validates, if one,
+the API key its starter started it on, if one, and, once the run is
+recorded, which record it is. A session of a session's work runs its check
+where that session's own validation runs: on a new instance of the base it
+pinned, on its side of its tenant's wall. A check that
 cannot run here, for good, refuses the session, which then holds why, and
 so does work that fails on its last attempt. Its verdict is read from the
 evidence its run kept (`ValidationVerdict`)."""
@@ -35,7 +38,10 @@ class ValidationStatus(StrEnum):
 class ValidationStart(OmBase):
     """A check of an agent project's policy to run at `head`, the delivered commit,
     with the checks, fixtures, and runner taken from `base`, where the work
-    started. `id` is the caller's, so a start asked again answers the
+    started. `work_of` names the session that delivered `head`, when one
+    did: the check takes that session's pin. A start that names none, a
+    member's or a CI job's, runs the check on the executor's own image, in
+    the cloud. `id` is the caller's, so a start asked again answers the
     session it made."""
 
     id: UUID
@@ -43,6 +49,7 @@ class ValidationStart(OmBase):
     check_name: str = Field(pattern=CHECK)
     head: str = Field(pattern=COMMIT)
     base: str = Field(pattern=COMMIT)
+    work_of: UUID | None = None
 
 
 class ValidationSession(Identifiable, Trackable):
@@ -59,6 +66,10 @@ class ValidationSession(Identifiable, Trackable):
     check_name: str = Field(pattern=CHECK)
     head: str = Field(pattern=COMMIT)
     base: str = Field(pattern=COMMIT)
+    # The session whose work it validates, if one: its check runs on that
+    # session's pin, its base and its side of the wall, and is refused,
+    # never run elsewhere, once that session is no longer the agent project's.
+    work_of: UUID | None = None
     # The API key its starter spoke through, if one: its run acts on the
     # starter's authority no higher than the key's role, and only while the
     # key holds.

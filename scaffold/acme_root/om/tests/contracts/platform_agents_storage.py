@@ -33,6 +33,7 @@ def make_validation() -> ValidationSession:
         check_name="report.totals",
         head="c" * 40,
         base="b" * 40,
+        work_of=new_id(),
     )
 
 

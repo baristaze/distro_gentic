@@ -16,6 +16,13 @@ failed, and the result gate refused a success the work earned. An agent
 project names a workspace base because its work needs it, and its checks
 need it too.
 
+A validation session runs one check of that work with no agent ([ADR
+2079](2079-a-lead-starts-a-validation-session-at-a-commit-its-own-tree-delivered.md)).
+It is a session of its own, which pinned nothing and stands outside every
+wall. An executor that reads its own pin finds none: its check runs on
+the bare image, in the cloud, while the session's own validation passes
+on its base, inside its wall.
+
 ## Decision
 
 **The checks' instance starts from the session's base.** The executor
@@ -26,6 +33,19 @@ read where it is kept or built once, as a session's prepare reads it.
 Inside the wall, the host of the pool that makes the instance builds the
 base, or reads it from its own store, as it does for a session's
 workspace.
+
+**A validation session of a session's work takes that session's
+pin.** It keeps the session whose work it validates, when its start
+names one, and the executor reads that session's pin, never its own: its
+base, and its side of the wall. Inside the wall, a host of that session's
+pool makes the instance, and a process that reaches none refuses the
+check. Its run stays the validation session's. The pin is taken only from
+a session of the validation's agent project, read in its starter's
+tenant: one of another agent project, or one that is gone, refuses the
+check, which never runs bare or in the cloud in its stead. A lead's start
+names the session that delivered the commit; a start that names none, a
+member's or a CI job's, runs as a session of the cloud that pinned
+nothing.
 
 **It is never the session's workspace.** The instance is new, under an
 id of its own. It starts from the base's snapshot, which holds what the
@@ -49,7 +69,9 @@ never runs them on the bare image.
 
 ## Consequences
 
-- No migration: the pin already carries the base.
+- The pin already carries the base. A validation session keeps the
+  session whose work it validates in a column of its own, empty for one
+  that names none.
 - In the cloud, the base is keyed by the executor's isolation level. A
   session at the same level shares its build. One at another level has
   it built once more, at its first validation.

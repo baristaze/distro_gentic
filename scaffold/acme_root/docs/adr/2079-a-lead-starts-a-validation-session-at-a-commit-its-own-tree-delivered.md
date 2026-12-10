@@ -35,9 +35,12 @@ The commit is named by its full id. It counts only when the platform
 kept a validation at it as the head of the lead's session or of a
 session below it: that validation read the head, and the base the work
 started from, out of the bound repository, outside every workspace. The
-new session's base is the one that validation read. A commit no session
-of the lead's tree delivered, a baseline's commit, and another tenant's
-delivery are refused before anything is written.
+new session's base is the one that validation read, and the session it
+validated is the one whose work the new session validates, so its check
+runs on that session's pin ([ADR
+2062](2062-a-validations-checks-run-on-the-base-its-session-pinned-with-no-egress.md)).
+A commit no session of the lead's tree delivered, a baseline's commit,
+and another tenant's delivery are refused before anything is written.
 
 **The start is a member's start.** The tool asks the same
 `start_validation` a member's request asks, under the lead's principal,

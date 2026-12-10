@@ -77,6 +77,7 @@ class PlatformAgentsManagerImpl(PlatformAgentsManagerInterface):
             check_name=start.check_name,
             head=start.head,
             base=start.base,
+            work_of=start.work_of,
             key_id=principal_of(ctx).key_id,
         )
         # Its work lands with the session, on the platform's own lane: the
@@ -138,10 +139,11 @@ class PlatformAgentsManagerImpl(PlatformAgentsManagerInterface):
         # The evidence keeps the run with the session's id: a retry after the
         # run was kept runs nothing more, and finishes with it whoever its
         # starter is now. A run not kept yet runs on its starter's authority,
-        # as an agent's validation runs on its principal's. What is refused
-        # before anything runs, the check or its starter's authority, no
-        # retry changes, so the session is refused with the reason, and its
-        # read ends there.
+        # as an agent's validation runs on its principal's, and on the pin of
+        # the session whose work it validates, if one. What is refused
+        # before anything runs, the check, its starter's authority, or that
+        # session, no retry changes, so the session is refused with the
+        # reason, and its read ends there.
         kept = await self._evidence.get_validations(ctx, stored.id, 1)
         if kept:
             validation = kept[0]
@@ -155,6 +157,7 @@ class PlatformAgentsManagerImpl(PlatformAgentsManagerInterface):
                     stored.check_name,
                     stored.head,
                     stored.base,
+                    work_of=stored.work_of,
                 )
             except PreconditionFailed as refused:
                 await self.refuse_validation(ctx, agent_session_id, refused.message)

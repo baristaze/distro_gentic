@@ -169,9 +169,9 @@ calls, and holds its workspace warm for a while after a loop.
   a document of its own, which the map lists too and its slot names.
 - **A validation session**: one check of an agent project's policy, run
   on a fresh executor with no agent. It holds the agent project, the
-  check, the delivered commit it runs at, and the base its checks,
-  fixtures, and runner come from, and, once its run is recorded, which
-  run it was.
+  check, the delivered commit it runs at, the base its checks, fixtures,
+  and runner come from, the session whose work it validates, when its
+  start names one, and, once its run is recorded, which run it was.
 
 ## What can happen
 
@@ -243,8 +243,9 @@ calls, and holds its workspace warm for a while after a loop.
   asks through the API. A lead asks through `start_validation_session`,
   naming only the commit and the check. The agent project is its
   session's, the commit must be one the platform validated as the head
-  of its session or of a sub-agent below it, and the base is the one
-  that validation read
+  of its session or of a sub-agent below it, the base is the one that
+  validation read, and the session it validated is the one whose work
+  the new session validates
   ([ADR 2079](../../../../../docs/adr/2079-a-lead-starts-a-validation-session-at-a-commit-its-own-tree-delivered.md)).
   Either way, a check its agent project's policy does not declare is
   refused before anything is written, and so is an agent project whose
@@ -254,9 +255,14 @@ calls, and holds its workspace warm for a while after a loop.
 - **Run it.** The worker runs the check through the
   [evidence](../evidence/README.md) on a fresh executor: an instance
   nobody used, holding the delivered commit with the protected paths
-  from its base, destroyed after the run. The run is recorded as an
-  execution record, the record every run is, and finishing the session
-  names it. A session runs its check once, or, when a requirement rates
+  from its base, destroyed after the run. A session of a session's work
+  runs on that session's pin: on the workspace base it pinned, and on a
+  host of its pool when it runs inside its tenant's wall, never in the
+  cloud ([ADR
+  2062](../../../../../docs/adr/2062-a-validations-checks-run-on-the-base-its-session-pinned-with-no-egress.md)).
+  One that names none runs as a session of the cloud that pinned
+  nothing. The run is recorded as an execution record, the record every
+  run is, and finishing the session names it. A session runs its check once, or, when a requirement rates
   the check, its declared trials: asked again after its runs were kept,
   it finishes with the last and runs nothing. Its verdict is read at the
   check's grade: a run passed when it passed, one of its cases did, and
@@ -265,9 +271,10 @@ calls, and holds its workspace warm for a while after a loop.
   its requirement judges all its trials together, so one lucky trial
   never passes it. A run on a double, or with a dependency that was not
   there, never passes. A check that cannot run, for good, because the
-  policy no longer declares it, no executor offers what it needs, or its
-  starter or their key no longer may run it, refuses the session with
-  that reason: it runs nothing, its work fails for good, and its read
+  policy no longer declares it, no executor offers what it needs, its
+  starter or their key no longer may run it, or the session whose work
+  it validates is no longer the agent project's, refuses the session
+  with that reason: it runs nothing, its work fails for good, and its read
   says `refused` rather than waiting. Work that fails on its last
   attempt for any other reason refuses the session too, with the
   error's class, and still fails for good.

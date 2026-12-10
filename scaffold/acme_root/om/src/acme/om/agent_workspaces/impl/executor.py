@@ -57,6 +57,11 @@ its pool gives it, and reached through the relay
 (`PlacedInstancesInterface`). A root that wires no such way refuses its
 checks, loudly.
 
+A validation session of a session's work (`ExecutionRequest.work_of`) runs
+on that session's pin, as the session's own validation does: inside its
+wall when the session is, and on its base. One that names no session runs
+as a session of the cloud that pinned nothing.
+
 A session pinned to a base, such as its agent project's workspace base, has its
 checks run on that base, so what its setup installed is there for them:
 the base's image and the snapshot its setup left, never the session's
@@ -251,11 +256,15 @@ class ExecutorAgentWorkspacesImpl(ExecutorInterface):
         return Offer(capabilities=self._options.capabilities, schemas=SCHEMAS)
 
     async def run(self, ctx: TenantContext, request: ExecutionRequest) -> ExecutorReport:
-        pin = await self._pinned(ctx, request.agent_session_id)
+        # A validation session of a session's work runs where that session's
+        # own validation runs: on its pin, never on the validation session's,
+        # which pinned nothing and stands outside every wall.
+        session = request.agent_session_id if request.work_of is None else request.work_of
+        pin = await self._pinned(ctx, session)
         walled = pin is not None and pin.walled
         if walled and self._placed is None:
             raise Unavailable(
-                f"session {request.agent_session_id} runs inside its tenant's wall, and this "
+                f"session {session} runs inside its tenant's wall, and this "
                 "process reaches no host of its pool, so its checks never run here"
             )
         base = None if pin is None else pin.spec.base
@@ -263,7 +272,7 @@ class ExecutorAgentWorkspacesImpl(ExecutorInterface):
         built = not walled and base is not None and bool(base.setup)
         if built and self._bases is None:
             raise Unavailable(
-                f"session {request.agent_session_id} is pinned to a base with setup, and this "
+                f"session {session} is pinned to a base with setup, and this "
                 "process reads no base, so its checks never run on the bare image"
             )
         named = (request.agent_project, request.source_agent_project or request.agent_project)
@@ -320,7 +329,7 @@ class ExecutorAgentWorkspacesImpl(ExecutorInterface):
             try:
                 workspace, transport = await self._placed.make(
                     ctx,
-                    request.agent_session_id,
+                    session,
                     instance,
                     spec,
                     self._clock() + self._options.setup_time,

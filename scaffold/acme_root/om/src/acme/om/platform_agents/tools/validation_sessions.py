@@ -10,8 +10,10 @@ it at the head of the lead's session or of a session below it: that
 validation read the head, and the base the work started from, out of the
 bound repository, outside every workspace. The base comes from it, never
 from the model, so the checks, fixtures, and runner are the protected
-source's. The start is the one a member's is, through the same manager
-call and its refusals (ADR 2079)."""
+source's. The session it validated is the one whose work the new session
+validates: its check runs on that session's pin, on the base it pinned and
+on its side of its tenant's wall (ADR 2062). The start is the one a
+member's is, through the same manager call and its refusals (ADR 2079)."""
 
 import asyncio
 from collections import deque
@@ -154,6 +156,7 @@ class StartValidationSessionImpl(NativeToolImpl):
                 check_name=call_input.check,
                 head=call_input.commit,
                 base=delivered.source,
+                work_of=delivered.agent_session_id,
             )
             session = await platform_agents.start_validation(ctx, start)
             if session.status is ValidationStatus.QUEUED:

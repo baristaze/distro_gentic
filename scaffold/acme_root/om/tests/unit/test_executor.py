@@ -5,7 +5,9 @@ whatever ended the run, so nothing of one run is there for the next. A
 session inside its tenant's wall runs on an instance a host of its pool
 makes, never on the cloud's, and a process that reaches no pool refuses it
 before anything is made. A session pinned to its agent project's workspace base has
-its checks run on a new instance of that base, with no egress."""
+its checks run on a new instance of that base, with no egress. A validation
+session of a session's work runs on that session's pin, its base and its
+side of the wall."""
 
 import io
 import json
@@ -157,8 +159,10 @@ class Executor:
     are made by `pool` when it reaches one, and `provider` makes every
     instance either way, so `cloud` is what the cloud's provider made.
     `pin` is what the session pinned, `PINNED` inside the wall unless it
-    names another; the tenant's bases answer every base the executor asks
-    for with its snapshot, unless `bases` is off."""
+    names another; with `pins`, each session pinned what it holds there,
+    and a session it does not hold pinned nothing. The tenant's bases
+    answer every base the executor asks for with its snapshot, unless
+    `bases` is off."""
 
     def __init__(
         self,
@@ -169,6 +173,7 @@ class Executor:
         max_bytes: int = 1 << 20,
         pin: IsolationSpec | None = None,
         bases: bool = True,
+        pins: Mapping[UUID, Pin] | None = None,
     ) -> None:
         infra = InfraLocalImpl(tmp_path)
         transport = infra.get_transport()
@@ -180,6 +185,8 @@ class Executor:
         self.trees: list[tuple[UUID, str, str, tuple[str, ...]]] = []
         self.pinned = pinned
         self.pin = pin
+        self.pins = pins
+        self.asked_pins: list[UUID] = []
         self.bases: list[IsolationSpec] = []
         self.written: list[dict[str, bytes]] = []
         self.transport.handler = self._answer
@@ -213,6 +220,9 @@ class Executor:
     async def _pinned(self, ctx: TenantContext, agent_session_id: UUID) -> Pin | None:
         """A pinned session runs in a directory on its pool's host, unless
         its pin names another isolation."""
+        self.asked_pins.append(agent_session_id)
+        if self.pins is not None:
+            return self.pins.get(agent_session_id)
         if self.pinned:
             return Pin(self.pin or PINNED, walled=True)
         return None if self.pin is None else Pin(self.pin, walled=False)
@@ -621,3 +631,75 @@ async def test_a_walled_sessions_checks_run_on_the_base_it_pinned_with_no_egress
     assert record.outcome is RunOutcome.PASSED, "the check finds what the setup installed"
     assert (record.host, record.run_image.image) == ("pool", AGENT_WORKSPACE_BASE.image)
     assert harness.pool.destroyed == [instance_id] and harness.provider.live == set()
+
+
+# A validation session of a session's work: its checks run on that
+# session's pin, never on the validation session's own, which pinned nothing
+# and stands outside every wall.
+
+
+def of_work(work_of: UUID) -> ExecutionRequest:
+    """A validation session's request: a session with no agent, which
+    validates the work of `work_of`."""
+    return a_request().model_copy(update={"work_of": work_of})
+
+
+async def test_a_validation_session_of_a_sessions_work_runs_on_the_base_that_session_pinned(
+    tmp_path: Path,
+) -> None:
+    delivering = new_id()
+    pins = {delivering: Pin(ON_WORKSPACE_BASE, walled=False)}
+    harness = Executor(tmp_path, pins=pins)
+    harness.transport.handler = needs_its_workspace_base(harness)
+    ctx = context(Role.OWNER, make_org())
+    request = of_work(delivering)
+
+    report = await harness.executor.run(ctx, request)
+
+    assert harness.asked_pins == [delivering], "the pin of the session whose work it is"
+    (made,) = harness.provider.made
+    assert made.id not in (request.agent_session_id, delivering), "an instance of its own"
+    assert made.spec.base == AGENT_WORKSPACE_BASE, "on the base that session pinned"
+    assert made.spec.egress == EgressPolicy(mode=EgressMode.NONE)
+    assert harness.provider.started == [(None, WORKSPACE_BASE_SNAPSHOT)]
+    (record,) = collected(report, request)
+    assert record.outcome is RunOutcome.PASSED, "the check finds what the setup installed"
+    assert record.agent_session_id == request.agent_session_id, "the validation session's run"
+    assert (record.host, record.run_image.image) == ("cloud", AGENT_WORKSPACE_BASE.image)
+    assert harness.provider.live == set()
+
+    # Asked of its own id, which pinned nothing, the same check runs on the
+    # executor's bare image, and fails to import what the setup installed.
+    bare = Executor(tmp_path / "bare", pins=pins)
+    bare.transport.handler = needs_its_workspace_base(bare)
+    alone = a_request()
+    (record,) = collected(await bare.executor.run(ctx, alone), alone)
+    assert bare.provider.made[0].spec.base is None and record.outcome is RunOutcome.ERRORED
+
+
+async def test_a_validation_session_of_a_walled_sessions_work_runs_on_its_pool_or_nowhere(
+    tmp_path: Path,
+) -> None:
+    delivering = new_id()
+    pins = {delivering: Pin(PINNED, walled=True)}
+    harness = Executor(tmp_path, pool=True, pins=pins)
+    ctx = context(Role.OWNER, make_org())
+    request = of_work(delivering)
+
+    report = await harness.executor.run(ctx, request)
+
+    assert harness.pool is not None and harness.cloud.made == [], "nothing of the cloud's"
+    ((agent_session_id, instance_id, spec),) = harness.pool.asked
+    assert agent_session_id == delivering, "a host of that session's pool makes it"
+    assert instance_id not in (request.agent_session_id, delivering)
+    assert spec == PINNED, "to the isolation that session is pinned to"
+    (record,) = collected(report, request)
+    assert record.outcome is RunOutcome.PASSED and record.host == "pool"
+    assert harness.pool.destroyed == [instance_id] and harness.provider.live == set()
+
+    # A process that reaches no host of its pool refuses it before anything
+    # is made or read, and never runs it in the cloud instead.
+    unreached = Executor(tmp_path / "unreached", pins=pins)
+    with pytest.raises(Unavailable, match=f"session {delivering} runs inside its tenant's wall"):
+        await unreached.executor.run(ctx, of_work(delivering))
+    assert unreached.provider.made == [] and unreached.trees == []
