@@ -30,7 +30,8 @@ head; `read_file` answers a file at a commit. Each goes through the
 installation its caller names, as a write does, and the caller first
 finds that the session's own tenant connected it (`intake.tools.connected`,
 which the comment shares). The twin answers a pull request recorded in
-it, and the chat and an absent integration refuse.
+it, and, made to write as the local stack's is, one it opened, read from
+the repository it pushed to. The chat and an absent integration refuse.
 
 **The reviewer ships.** It is built from the `review` toolset
 (`read_pull_request`, `read_pull_request_file`, `note_finding`,

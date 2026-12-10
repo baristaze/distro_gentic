@@ -3,7 +3,8 @@ repository is served by git's own HTTP backend behind basic authentication,
 the agent project's fetch credential is given to the platform and kept in the
 tenant's store, and the platform's own git alone is handed it. The forge
 writes with a credential of its own, the local stack's twin with the one
-its settings give it. The session's workspace, a directory on this host,
+its settings give it, and the twin reads the pull request it opened with
+it too. The session's workspace, a directory on this host,
 checks the repository out and delivers to it, and holds neither."""
 
 import base64
@@ -454,6 +455,19 @@ async def test_the_local_stacks_forge_twin_pushes_to_a_private_repository_with_i
             private_git.url, "refs/heads/sessions/one", head, bundle, installation=installation
         )
         assert git(Path(remote), "rev-parse", "refs/heads/sessions/one") == head
+        # It reads the pull request it opened back from the repository, with
+        # the same setting, as a review on the local stack does.
+        opened = await forge.open_pull_request(
+            private_git.url, "sessions/one", None, "Total", "", installation=installation
+        )
+        read = await forge.read_pull_request(opened.id, installation=installation)
+        assert (read.head, read.base_ref, [f.path for f in read.files]) == (
+            head,
+            "main",
+            ["total.py"],
+        )
+        total = await forge.read_file(opened.id, "total.py", head, installation=installation)
+        assert total == b"TOTAL = 3\n"
     else:
         with pytest.raises(ProviderUnavailable):
             await forge.push(

@@ -2,10 +2,14 @@
 recorded pull request through the forge, notes its findings with file and
 line, and delivers its review through its result tool. A read that fails
 names its id for the review to cite, and a pull request too large for one
-answer keeps its id and its head whole."""
+answer keeps its id and its head whole. On the local stack's forge twin,
+which writes, the reviewer reads the pull request the platform opened from
+the repository it pushed to, and only through its own tenant's
+installation."""
 
 import json
 import re
+import subprocess
 from pathlib import Path
 from uuid import UUID
 
@@ -325,3 +329,138 @@ async def test_a_pull_request_too_large_for_one_answer_keeps_its_id_and_head_who
     # What the window shows at once holds the id, the head, and the count.
     for field in ("id", "head", "files_left_out"):
         assert f'"{field}":{json.dumps(read[field])}' in shown, field
+
+
+def git(where: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(where), *args], check=True, capture_output=True, text=True
+    )
+    return done.stdout.rstrip()
+
+
+def a_session_branch(root: Path) -> tuple[str, str, bytes]:
+    """A repository of the owner `acme` on disk, and a session's branch
+    `sessions/average` that completes the cart's total: the repository, the
+    branch's head, and the bundle of its commits, as the platform pushes
+    them."""
+    repository = root / "acme" / "widgets.git"
+    seed = root / "seed"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(repository)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
+    (seed / "src").mkdir()
+    (seed / "src" / "cart.py").write_text(CART.rsplit("    return", 1)[0])
+    git(seed, "add", "src")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "1")
+    git(seed, "push", "-q", str(repository), "main")
+    git(seed, "checkout", "-q", "-b", "sessions/average")
+    (seed / "src" / "cart.py").write_text(CART)
+    git(seed, "add", "src")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "2")
+    git(seed, "bundle", "create", "-q", str(root / "work.bundle"), "sessions/average")
+    return str(repository), git(seed, "rev-parse", "HEAD"), (root / "work.bundle").read_bytes()
+
+
+async def opened_by_the_writing_twin(root: Path) -> tuple[IntegrationTwinImpl, str, str]:
+    """A forge twin made to write, as the local stack's is, that pushed the
+    session's branch (`a_session_branch`) and opened its pull request: the
+    twin, the pull request's id, and its head."""
+    repository, head, bundle = a_session_branch(root)
+    forge, mine = IntegrationTwinImpl(FORGE, writes=True), twin_installation("acme")
+    await forge.push(repository, "refs/heads/sessions/average", head, bundle, installation=mine)
+    opened = await forge.open_pull_request(
+        repository,
+        "sessions/average",
+        "main",
+        "Average the cart",
+        "The total is the average price.",
+        installation=mine,
+    )
+    return forge, opened.id, head
+
+
+async def test_a_reviewer_reads_the_pull_request_the_local_stacks_forge_twin_opened(
+    tmp_path: Path,
+) -> None:
+    forge, opened, head = await opened_by_the_writing_twin(tmp_path / "forge")
+    platform = platform_over(tmp_path, forge=forge)
+    await platform.connect(FORGE, twin_installation("acme"))
+    agent_session_id = await platform.start(kinds.REVIEWER)
+    # Named as the platform recorded it when it opened it, then by the
+    # address the read answers.
+    await platform.say(agent_session_id, f"Review {opened}.")
+    platform.anthropic.add(
+        reply(calls(kinds.READ_PULL_REQUEST, "use_read", on=opened)),
+        reply(
+            calls(
+                kinds.READ_PULL_REQUEST_FILE,
+                "use_file",
+                on="acme/widgets#1",
+                path="src/cart.py",
+                head=head,
+            ),
+        ),
+        submitting(Claim.SUCCEEDED),
+    )
+
+    run = await platform.managers.loop.run(platform.owner, agent_session_id)
+
+    assert run.outcome is LoopOutcome.SUCCEEDED
+    failure, text = await platform.answer(agent_session_id, "use_read")
+    read = json.loads(text)
+    assert failure is None
+    assert (read["on"], read["head"], read["head_ref"], read["base_ref"]) == (
+        "acme/widgets#1",
+        head,
+        "sessions/average",
+        "main",
+    )
+    assert (read["title"], read["body"], read["state"], read["complete"]) == (
+        "Average the cart",
+        "The total is the average price.",
+        "open",
+        True,
+    )
+    # The change as a forge shows it: the same patch the recorded pull
+    # request carries.
+    assert [(f["path"], f["status"], f["patch"]) for f in read["files"]] == [
+        ("src/cart.py", "modified", RECORDED.files[0].patch)
+    ]
+    failure, text = await platform.answer(agent_session_id, "use_file")
+    assert failure is None and json.loads(text)["text"] == CART
+    failure, text = await platform.answer(agent_session_id, "use_review")
+    assert failure is None and "accepted, verified" in text
+
+
+async def test_another_tenants_reviewer_cannot_read_the_pull_request_the_twin_opened(
+    tmp_path: Path,
+) -> None:
+    forge, opened, head = await opened_by_the_writing_twin(tmp_path / "forge")
+    owners = platform_over(tmp_path / "owners", forge=forge)
+    await owners.connect(FORGE, twin_installation("acme"))
+    # Another tenant, which connected an installation of its own.
+    other = platform_over(tmp_path / "other", storage=owners.storage, forge=forge)
+    await other.connect(FORGE, twin_installation("brio"))
+    agent_session_id = await other.start(kinds.REVIEWER)
+    await other.say(agent_session_id, f"Review {opened}.")
+    other.anthropic.add(
+        reply(
+            calls(kinds.READ_PULL_REQUEST, "use_by_id", on=opened),
+            calls(kinds.READ_PULL_REQUEST, "use_by_address", on="acme/widgets#1"),
+            calls(
+                kinds.READ_PULL_REQUEST_FILE,
+                "use_file",
+                on="acme/widgets#1",
+                path="src/cart.py",
+                head=head,
+            ),
+        ),
+        giving_up("I could not review it: the forge would not read it to me."),
+    )
+
+    run = await other.managers.loop.run(other.owner, agent_session_id)
+
+    assert run.outcome is LoopOutcome.FAILED
+    for denied in ("use_by_id", "use_by_address", "use_file"):
+        failure, text = await other.answer(agent_session_id, denied)
+        assert failure is ToolFailure.DENIED, denied
+        assert "no installation of the forge this tenant connected" in text, denied
