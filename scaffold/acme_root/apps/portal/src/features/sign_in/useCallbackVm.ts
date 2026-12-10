@@ -43,7 +43,7 @@ export function useCallbackVm() {
           code_verifier: step.pending.codeVerifier,
           invitation_token: step.pending.invitationToken,
         });
-        const said = await org.signedIn(issued, step.pending.returnTo);
+        const said = await org.signedIn(issued, { returnTo: step.pending.returnTo, invited: step.pending.invitationToken !== null });
         if (said) setFailure(said);
       } catch (caught) {
         setFailure(errorMessage(caught, "Sign-in failed."));

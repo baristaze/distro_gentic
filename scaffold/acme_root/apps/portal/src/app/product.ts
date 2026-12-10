@@ -1,14 +1,17 @@
 // The slot a product fills: its pages, its entries in the left bar, its tabs
-// and tool cards in a session, its settings, its agents, and its examples.
+// and tool cards in a session, its settings, its agents, and its examples,
+// and how it shapes four parts of the shell: the org chip, the new-org page,
+// where a sign-in lands, and a header above its pages.
 // The platform's own entries (`platform.tsx`) have the same shape, and the
 // product's (`../product.tsx`) join them here, so a product adds a screen
 // without editing a platform file. Two entries with one id, one kind, one
 // tool, or one address are refused at start: a product never shadows a
 // platform screen in silence.
-import type { ReactNode } from "react";
-import type { RouteObject } from "react-router-dom";
-import type { agent_sessions } from "@acme/client";
+import { createElement, type ComponentType, type ReactNode } from "react";
+import { Outlet, type RouteObject } from "react-router-dom";
+import type { agent_sessions, tenancy } from "@acme/client";
 import type { Call } from "../features/session/timelineModel";
+import { served } from "./shell/supportLinks";
 
 /** What a route says of itself, as its `handle`: one line on the page, and
  * what each of its parameters names. The route catalog lists it, so the
@@ -92,6 +95,37 @@ export interface Examples {
   starters?: readonly string[];
 }
 
+/** The page on show, as a pick in the org chip leaves it. */
+export interface Here {
+  pathname: string;
+  search: string;
+}
+
+/** The org chip at the top of the left bar, as a product shapes it. A part
+ * it leaves out keeps the platform's. */
+export interface ChipShape {
+  /** Whether the chip offers a place to switch to. A place it refuses is
+   * never listed; the place the person is in is still named. */
+  lists?: (place: tenancy.MembershipChoiceView) => boolean;
+  /** A hook, called on every render of the chip with the places it lists:
+   * the note beside each, by its org's id, in place of its role. A place
+   * with no note keeps its role. */
+  notes?: (places: readonly tenancy.MembershipChoiceView[]) => Readonly<Record<string, string>>;
+  /** The entry at the foot of the chip's menu: its label, and the address
+   * it opens, a page the shell serves. */
+  foot?: { label: string; to: string };
+  /** Where a pick lands in the place picked, from the page on show: an
+   * address the shell serves, or home. */
+  lands?: (here: Here) => string;
+}
+
+/** Where a sign-in lands: the place it enters, by its org's id, and the
+ * page it opens there. */
+export interface SignInLanding {
+  orgId: string;
+  to: string;
+}
+
 export interface PortalProduct {
   routes: RouteObject[];
   nav: NavEntry[];
@@ -101,6 +135,20 @@ export interface PortalProduct {
   /** The first is the composer's default. */
   agents: AgentChoice[];
   examples: Examples;
+  /** The org chip's places, notes, foot entry, and landing. */
+  chip?: ChipShape;
+  /** The address of the product's page that makes an org with the
+   * product's own record beside it. The chip's new-org entry and
+   * `/orgs/new` open it, and the platform's page is not shown. */
+  newOrg?: string;
+  /** Where a sign-in that named no page lands, read from the product's own
+   * API with the sign-in's token before any place is entered. Null, a
+   * place the person is not in, or a read that fails keeps the platform's
+   * choice. */
+  landing?: (signIn: tenancy.IssuedLoginView) => Promise<SignInLanding | null>;
+  /** Drawn above each of the product's pages, inside the shell, and above
+   * no page of the platform's. */
+  header?: ComponentType;
 }
 
 /** An empty slot: what a product that adds nothing passes. */
@@ -149,10 +197,24 @@ function addresses(product: PortalProduct): string[] {
   return [...routePaths(product.routes), ...product.settings.flatMap((entry) => routePaths(entry.routes))];
 }
 
+/** A product's header above its page, inside the shell. */
+function UnderHeader({ header }: { header: ComponentType }) {
+  return createElement("div", { className: "acme-product-page" }, createElement(header), createElement(Outlet));
+}
+
+/** A product's pages, under its header when it draws one: a route with no
+ * path of its own, so every address stays as the product gave it. */
+function underHeader(product: PortalProduct): RouteObject[] {
+  if (!product.header || product.routes.length === 0) return product.routes;
+  return [{ element: createElement(UnderHeader, { header: product.header }), children: product.routes }];
+}
+
 /** The platform's entries and a product's as one slot: the platform's first,
  * but for the agents, where the product's first is the default, and the
- * examples, where the product's replace the platform's. A duplicate is a
- * SlotConflict. */
+ * examples, where the product's replace the platform's. The product's
+ * pages draw its header, and the chip, the new-org page, and the landing
+ * are the product's. A duplicate is a SlotConflict, and so is a new-org
+ * page the product does not serve or a chip's foot entry no page serves. */
 export function joinProducts(platform: PortalProduct, product: PortalProduct): PortalProduct {
   refuseTwice("address", [...addresses(platform), ...addresses(product)]);
   refuseTwice("left bar entry", [...platform.nav, ...product.nav].map((entry) => entry.id));
@@ -160,8 +222,18 @@ export function joinProducts(platform: PortalProduct, product: PortalProduct): P
   refuseTwice("tool", [...Object.keys(platform.tools), ...Object.keys(product.tools)]);
   refuseTwice("settings section", [...platform.settings, ...product.settings].map((entry) => entry.id));
   refuseTwice("agent kind", [...product.agents, ...platform.agents].map((agent) => agent.kind));
+  if (product.newOrg !== undefined && !served(product.newOrg, product.routes)) {
+    throw new SlotConflict(`The new-org page "${product.newOrg}" is no page of the product's.`);
+  }
+  const foot = product.chip?.foot;
+  if (foot && !served(foot.to, [...shellRoutes(platform), ...shellRoutes(product)])) {
+    throw new SlotConflict(`The org chip's "${foot.label}" opens "${foot.to}", which no page serves.`);
+  }
   return {
-    routes: [...platform.routes, ...product.routes],
+    chip: product.chip,
+    newOrg: product.newOrg,
+    landing: product.landing,
+    routes: [...platform.routes, ...underHeader(product)],
     nav: [...platform.nav, ...product.nav],
     sessionTabs: [...platform.sessionTabs, ...product.sessionTabs],
     tools: { ...platform.tools, ...product.tools },

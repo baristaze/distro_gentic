@@ -2335,6 +2335,18 @@ select.acme-field {
   min-height: 100%;
 }
 
+/* A product's header above its page, which fills what is left. */
+.acme-main > .acme-product-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.acme-product-page > .acme-app {
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
 .acme-unfold {
   position: absolute;
   top: 12px;

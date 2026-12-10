@@ -40,8 +40,13 @@ every platform screen to it.
 A product adds its pages, left bar entries, session tabs, tool cards,
 settings, agents, and examples in `src/product.tsx`, and edits no platform
 file. The platform's own sit in `src/app/platform.tsx` in the same shape.
-The shell joins the two and refuses an id or an address they share, so a
-product never shadows a platform screen
+The same file shapes four parts of the shell, each optional: the places
+the org chip lists, the note beside each, its foot entry, and where a
+pick lands; the page `/orgs/new` opens; where a sign-in that named no
+page and carried no invitation lands; and a header above the product's
+pages. The shell joins the
+two and refuses an id or an address they share, so a product never
+shadows a platform screen
 ([ADR 2042](../../docs/adr/2042-a-product-fills-the-portals-slot-and-never-shadows-a-platform-screen.md)).
 Each route says what it shows in its `handle`: one line, and what each
 parameter names. The route catalog lists them, and

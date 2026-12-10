@@ -38,14 +38,24 @@ import {
   UserIcon,
   UsersIcon,
 } from "../design/kit";
+import { Navigate } from "react-router-dom";
 import { useAgentKnowledge } from "../queries/agentKnowledge";
 import { Moved } from "./Moved";
 import type { PortalProduct } from "./product";
 import { paramNames } from "./routeCatalog";
+import { useSlot } from "./slot";
 
 /** How many suggested entries wait on a review; null until read. */
 function useSuggestedCount(): number | null {
   return useAgentKnowledge("suggested").data?.length ?? null;
+}
+
+/** `/orgs/new`: the product's new-org page when it names one, in this
+ * one's place in the history, so an org is never made without the
+ * product's record beside it; the platform's page otherwise. */
+function NewOrg() {
+  const page = useSlot().newOrg;
+  return page === undefined ? <NewOrgPage /> : <Navigate to={page} replace />;
 }
 
 /** The addresses the portal moved, and where each lands now: what is set up
@@ -86,7 +96,7 @@ export const PLATFORM: PortalProduct = {
     { path: "/agent-knowledge", element: <AgentKnowledgePage />, handle: { about: "Agent knowledge: what every session should know, and the suggestions waiting on a review" } },
     { path: "/agent-knowledge/:entryId", element: <EntryPage />, handle: { about: "One agent knowledge entry, its review, and its edit", params: { entryId: "the entry's id" } } },
     { path: "/settings", element: <SettingsPage />, handle: { about: "Settings: every section, by group" } },
-    { path: "/orgs/new", element: <NewOrgPage />, handle: { about: "A new org of the signed-in person's own" } },
+    { path: "/orgs/new", element: <NewOrg />, handle: { about: "A new org of the signed-in person's own" } },
     ...MOVED.map(({ from, to }) => ({
       path: from,
       element: <Moved to={to} />,

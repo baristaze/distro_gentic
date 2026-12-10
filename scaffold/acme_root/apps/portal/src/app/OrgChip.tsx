@@ -1,10 +1,10 @@
 // The current org, at the top of the left bar. Its name goes home. Its caret
 // opens a menu: the other places to switch to, when there are any, a new
-// team org, the org's settings, and an invitation to it.
+// team org, the org's settings, an invitation to it, and the product's
+// entry at its foot, when it names one.
 import { Link } from "react-router-dom";
 import { Caret, Menu, MenuItem, MenuSeparator, MenuText, PlusIcon, SettingsIcon, UserIcon, UserPlusIcon, UsersIcon } from "../design/kit";
 import { tokens } from "../design/tokens";
-import { placeNote } from "./orgChipModel";
 import { useOrgChipVm } from "./useOrgChipVm";
 
 export function OrgChip() {
@@ -38,7 +38,7 @@ export function OrgChip() {
             icon={membership.org.kind === "personal" ? <UserIcon /> : <UsersIcon />}
           >
             <span>{membership.org.name}</span>
-            <span style={{ color: tokens.color.muted, fontSize: tokens.font.size.sm }}>{placeNote(membership)}</span>
+            <span style={{ color: tokens.color.muted, fontSize: tokens.font.size.sm }}>{vm.note(membership)}</span>
           </MenuItem>
         ))}
         {vm.canSwitch ? <MenuSeparator /> : null}
@@ -53,6 +53,14 @@ export function OrgChip() {
           <MenuItem onSelect={vm.invite} icon={<UserPlusIcon />}>
             <span>Invite members</span>
           </MenuItem>
+        ) : null}
+        {vm.foot ? (
+          <>
+            <MenuSeparator />
+            <MenuItem onSelect={vm.foot.open}>
+              <span>{vm.foot.label}</span>
+            </MenuItem>
+          </>
         ) : null}
       </Menu>
     </div>

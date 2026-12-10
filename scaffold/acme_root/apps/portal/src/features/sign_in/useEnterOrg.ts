@@ -4,17 +4,22 @@ import { useNavigate } from "react-router-dom";
 import { adoptAuthSession } from "../../app/adoptAuthSession";
 import { errorMessage } from "../../app/errorMessage";
 import { inFlight, oneAtATime } from "../../app/oneAtATime";
+import { shellRoutes } from "../../app/product";
+import { useSlot } from "../../app/slot";
 import { takeUpSignIn } from "../../app/takeUpSignIn";
 import { useEndReplacedAuthSession, useExchangeAuthSession } from "../../queries/tenancy";
 import { useNoticesStore } from "../../store/notices";
 import { useAuthSessionStore } from "../../store/authSession";
+import { productLanding, type SentSignIn } from "./landingModel";
 import { chooseOrg, landingPath, type OrgChoice } from "./signInModel";
 
 /** The step every sign-in ends in: the person's places, one goes straight
  * in, several show the picker, and the exchange turns the choice into the
- * one session the tab holds. */
+ * one session the tab holds. A product that names where a sign-in lands
+ * picks the place and the page first. */
 export function useEnterOrg() {
   const navigate = useNavigate();
+  const slot = useSlot();
   const notify = useNoticesStore((s) => s.notify);
   const exchange = useExchangeAuthSession();
   const endReplaced = useEndReplacedAuthSession();
@@ -36,12 +41,14 @@ export function useEnterOrg() {
   };
 
   /** Goes on with a sign-in; the answer is what to say, or null. */
-  const signedIn = async (issued: tenancy.IssuedLoginView, returnTo: string): Promise<string | null> => {
-    const next = chooseOrg(issued.memberships);
-    setHeld({ token: issued.token, returnTo });
+  const signedIn = async (issued: tenancy.IssuedLoginView, sent: SentSignIn): Promise<string | null> => {
+    const landing = await productLanding(slot.landing, issued, sent, shellRoutes(slot));
+    const next: OrgChoice = landing ? { kind: "single", membership: landing.membership } : chooseOrg(issued.memberships);
+    const to = landing?.to ?? sent.returnTo;
+    setHeld({ token: issued.token, returnTo: to });
     setChoice(next);
     if (next.kind === "none") return "This account belongs to no organization yet.";
-    if (next.kind === "single") await enter(issued.token, next.membership, returnTo);
+    if (next.kind === "single") await enter(issued.token, next.membership, to);
     return null;
   };
 
