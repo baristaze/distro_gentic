@@ -32,7 +32,7 @@ calls, and holds its workspace warm for a while after a loop.
   files and runs commands; `agent_knowledge` searches and reads what the
   team knows; `work_product` validates, opens the pull request, and
   submits the result; `sub_agents` starts sub-agents and waits for them;
-  `records` is the assistant's readers; `handoff` hands work to an
+  `records` is the assistant's readers; `handoff` hands work to a
   software engineer; `tool_outputs` reads back a result kept outside the
   window; `review` reads a pull request and its files at its head, notes
   findings, and submits a review; and `operations` reads the tenant's
@@ -44,6 +44,15 @@ calls, and holds its workspace warm for a while after a loop.
   holds. A product adds toolsets of its own beside these, and never
   changes one of them
   ([ADR 2055](../../../../../docs/adr/2055-a-kind-is-built-from-toolsets-asks-a-size-and-holds-its-workspace-for-its-own-grace.md)).
+- **Hand-offs**: a kind hands an objective only to a kind its toolsets
+  name a hand-off to. Each hand-off is a tool that starts the one kind
+  its name says, `hand_off_to_<kind>`, and its input is a title and an
+  objective. The `handoff` toolset holds the software engineer's. A
+  product names the kinds of its own a hand-off may start
+  (`ProductKinds.handoffs`), such as a lead of its own, and each is a
+  toolset, `handoff_to_<kind>`, holding that one tool, which a kind of
+  the product's names
+  ([ADR 2078](../../../../../docs/adr/2078-a-hand-off-starts-the-one-kind-its-tool-names-and-a-product-declares-the-kinds-of-its-own-it-reaches.md)).
 - **Model sizes**: every shipped kind asks L of its own turns and S of
   its compaction, the sizes of the models those roles ran on before,
   but the reviewer, which asks XL of its own turns. The
@@ -185,10 +194,12 @@ calls, and holds its workspace warm for a while after a loop.
   answers. Asked why something waits, it reads first, then says what it
   waits on, what clears it, who may clear it, and where.
 - **Hand work on.** The assistant or the planner starts a software
-  engineer session with an objective that stands on its own. The new
-  session names where it came from, holds only the objective, and starts
-  when its person confirms it. The agent that handed it on cannot steer
-  it.
+  engineer session with an objective that stands on its own, and a
+  product's kind starts a kind of the product's own that its toolsets
+  name a hand-off to, the same way. The new session is in the handing
+  session's org, names where it came from, holds only the objective, and
+  starts when its person confirms it. The agent that handed it on cannot
+  steer it.
 - **Apply a draft.** A person who manages the tenant writes the policy a
   draft holds, at the version the draft was drawn from. A policy changed
   since is refused, never written over.
@@ -304,6 +315,12 @@ calls, and holds its workspace warm for a while after a loop.
 - **No warm grace runs past the prompt cache's life.** A follow-up later
   than that writes its prefix again, so a held workspace saves it
   little; a product's grace past it is refused.
+- **A kind hands work only to a kind it names.** A hand-off starts the
+  one kind its tool's name says, in the org of the session that calls
+  it; the model names neither the kind nor the org. A call to a hand-off
+  the kind's toolsets do not name is refused, and a kind gains no tool
+  but the hand-off by naming one. A product's hand-off names a kind of
+  its own that a person may start; any other is refused at boot.
 - **Nothing routes.** A person chooses an agent by choosing the session
   they type in.
 - **Every validation session belongs to one org.**
@@ -317,7 +334,9 @@ assistant's current version. The document of the product's own section
 of the object model that the slot names (`ProductKinds.object_model`)
 is named in that version's prompt, after the platform's, and one the
 corpus does not hold is refused at boot. The toolsets a product's slot declares
-(`ProductKinds.toolsets`) join the platform's, and the session runner's
+(`ProductKinds.toolsets`) join the platform's, and so does the toolset of
+each kind its slot names for a hand-off (`ProductKinds.handoffs`), whose
+tool the root builds over the agents manager. The session runner's
 held-workspace sweep reads each session's kind's warm grace from the slot
 (`ProductKinds.warm_grace`). The tools that read a manager take it late,
 once the root has built it; the software engineer's pull request also

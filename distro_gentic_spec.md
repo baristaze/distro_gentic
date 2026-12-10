@@ -1376,6 +1376,16 @@ name an agent and a person. The planner, the platform assistant, the
 ops analyst, and the support assistant are a person's alone, so no
 spawn starts one.
 
+A hand-off starts a session of another kind, a root of its own, with a
+self-contained objective. A kind hands work only to the kinds its
+toolsets name a hand-off to: the platform assistant and the planner to
+the software engineer, and a product's kind to a kind of the product's
+own, such as its lead. Each hand-off starts the one kind it names, so a
+model names neither the kind nor the org. The new session is in the
+handing session's org, holds the objective and where it came from, and
+starts when its person confirms it. The kind that hands it on gains no
+other tool, so a kind that only reads still only reads.
+
 The assistant's corpus is what the guideline's knowledge map lists for
 the tenant's users ([The Knowledge Map][g-kmap]), so internal text never
 leaks by default, and the words a customer reads and the words the team
