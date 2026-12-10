@@ -47,6 +47,9 @@ x-app-env: &app-env
   ACME_OTEL_ENDPOINT: http://jaeger:4318
   ACME_SENTRY_DSN: http://0123456789abcdef0123456789abcdef@glitchtip:8000/1
   ACME_CORS_ORIGINS: '["http://localhost:${ACME_PORTAL_PORT:-55173}","http://127.0.0.1:${ACME_PORTAL_PORT:-55173}"]'
+  # The platform's agents ship over the knowledge map and the documents each
+  # image carries under /app, as a deployed environment names it.
+  ACME_CORPUS_ROOT: /app
 
 services:
   api:
