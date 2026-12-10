@@ -224,6 +224,8 @@ class EvidenceManagerImpl(EvidenceManagerInterface):
         check: str,
         version: str,
         source: str,
+        *,
+        work_of: UUID | None = None,
     ) -> Validation:
         ctx.require(Permission.WRITE)
         kept = await self._storage.read_validations(ctx.org_id, agent_session_id, None, 1)
@@ -238,6 +240,18 @@ class EvidenceManagerImpl(EvidenceManagerInterface):
         if declared is None:
             raise PreconditionFailed(
                 f"the agent project {agent_project_id} declares no check {check}"
+            )
+        # The executor takes the pin of the session whose work this is, its
+        # base and its side of the wall, only from a session of the agent
+        # project, read in the caller's tenant. One that is gone, or another's,
+        # refuses the check: it never runs bare, or in the cloud, instead.
+        if (
+            work_of is not None
+            and await self._agent_projects.agent_project_of(ctx, work_of) != agent_project_id
+        ):
+            raise PreconditionFailed(
+                f"session {work_of}, whose work this validates, is no session of the "
+                f"agent project {agent_project_id}"
             )
         # A check a requirement rates runs its declared trials, stopping
         # where its rule stops them, so its verdict reads a batch and never
@@ -254,6 +268,7 @@ class EvidenceManagerImpl(EvidenceManagerInterface):
             trials=(trials_of(naming).get(check, 1),),
             rates=() if rule is None else (rule,),
             protected=policy.protected,
+            work_of=work_of,
         )
         ((executor, part),) = await self._planned(ctx, request)
         return await self._run(ctx, executor, part)

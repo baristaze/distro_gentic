@@ -1,7 +1,8 @@
 """The `validation_sessions` toolset's tools, over memory: a lead whose
 software engineer delivered a commit starts a validation session at it, and
 reads its verdict once the platform's worker has run it, waiting for the
-worker in its read. It validates nothing its own change did not carry: a
+worker in its read. Its check runs on the pin of the session that delivered
+the commit. It validates nothing its own change did not carry: a
 commit another session delivered, another tenant's delivery, a base, or a
 check its policy does not declare is refused, and nothing is written."""
 
@@ -70,6 +71,7 @@ class Lead:
     work: WorkProductMemoryImpl
     agent_session_id: UUID
     agent_project_id: UUID
+    engineer_id: UUID
 
 
 async def delivered(platform: Platform, work: WorkProductMemoryImpl, at: UUID, head: str) -> None:
@@ -107,7 +109,7 @@ async def a_lead_whose_engineer_delivered(tmp_path: Path) -> Lead:
     )
     engineer = await platform.managers.agents.spawn(platform.owner, lead_id, asked)
     await delivered(platform, work, engineer.id, HEAD)
-    return Lead(platform, executor, work, lead_id, agent_project_id)
+    return Lead(platform, executor, work, lead_id, agent_project_id, engineer.id)
 
 
 def reading(use_id: str) -> Later:
@@ -191,6 +193,9 @@ async def test_a_lead_validates_the_commit_its_engineer_delivered_and_reads_the_
     assert (session.status, session.run_id) == (ValidationStatus.FINISHED, UUID(read["run"]))
     (asked,) = lead.executor.requests[before:]
     assert (asked.agent_session_id, asked.version, asked.source) == (session.id, HEAD, BASE)
+    # Its check runs on the pin of the session that delivered the commit: the
+    # engineer's base, on the engineer's side of the wall.
+    assert session.work_of == asked.work_of == lead.engineer_id
     assert validations_queued(platform) == [session.id]
 
 

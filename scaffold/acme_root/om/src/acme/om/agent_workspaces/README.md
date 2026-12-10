@@ -128,7 +128,9 @@ rebuilt from.
   session inside its tenant's wall, a host of its pool makes the
   instance instead, to the isolation the session is pinned to, with no
   egress when it is on a workspace base, and every step crosses the wall
-  as `exec` work; no host of another pool or tenant takes it.
+  as `exec` work; no host of another pool or tenant takes it. A
+  validation session of a session's work runs on that session's pin, its
+  base and its side of the wall, never on its own, which pinned nothing.
 - **Keep a snapshot.** A workspace kept by snapshots is snapshotted at
   the end of each run that holds it: by the engine, into the platform's
   bucket, when this process holds it; by the host that holds it, into

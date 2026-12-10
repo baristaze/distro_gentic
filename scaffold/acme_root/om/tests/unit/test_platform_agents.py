@@ -1359,6 +1359,62 @@ async def test_a_check_that_cannot_run_refuses_its_session_with_the_reason(
     assert executor.requests == []
 
 
+async def test_a_validation_session_runs_on_the_pin_of_its_agent_projects_session_alone(
+    tmp_path: Path,
+) -> None:
+    executor = ScriptedExecutor(capabilities=frozenset())
+    platform = platform_over(tmp_path, executor=executor)
+    # The run reads its starter's live context: the starter is a member.
+    platform.owner, _ = await platform.managers.tenancy.bootstrap(
+        RequestContext(request_id=new_id(), app=APP), "Ajax", "ajax", "ann@ajax.test", "Ann"
+    )
+    delivering = await platform.start(kinds.SOFTWARE_ENGINEER)
+    agent_project_id = await in_agent_project(
+        platform.storage.get_agent_project_storage(), platform.owner.org_id, delivering
+    )
+    elsewhere = await platform.start(kinds.SOFTWARE_ENGINEER)
+    await in_agent_project(
+        platform.storage.get_agent_project_storage(),
+        platform.owner.org_id,
+        elsewhere,
+        path="octo/billing",
+    )
+    await platform.managers.evidence.write_policy(
+        platform.owner, make_policy(policy_key(agent_project_id))
+    )
+    validations = platform.managers.platform_agents
+
+    async def validating(work_of: UUID) -> ValidationStart:
+        start = ValidationStart(
+            id=new_id(),
+            agent_project_id=agent_project_id,
+            check_name="unit",
+            head=HEAD,
+            base=BASE,
+            work_of=work_of,
+        )
+        await validations.start_validation(platform.owner, start)
+        return start
+
+    # A session of its agent project: the executor is asked for that
+    # session's pin, and the run is the validation session's.
+    ours = await validating(delivering)
+    finished = await validations.run_validation(platform.owner, ours.id)
+    (asked,) = executor.requests
+    assert (asked.agent_session_id, asked.work_of) == (ours.id, delivering)
+    assert (finished.status, finished.work_of) == (ValidationStatus.FINISHED, delivering)
+
+    # A session of another agent project, or one that is not there, gives
+    # no pin: the session is refused, and nothing runs bare or in the cloud.
+    for work_of in (elsewhere, new_id()):
+        start = await validating(work_of)
+        with pytest.raises(PreconditionFailed, match="is no session of the agent project"):
+            await validations.run_validation(platform.owner, start.id)
+        refused = await validations.get_validation(platform.owner, start.id)
+        assert refused.status is ValidationStatus.REFUSED and refused.run_id is None
+    assert len(executor.requests) == 1, "nothing more ran"
+
+
 async def test_a_validation_session_is_its_tenants_and_a_reader_starts_none(
     tmp_path: Path,
 ) -> None:

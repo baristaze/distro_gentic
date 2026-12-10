@@ -48,7 +48,8 @@ async def inside_wall(
 ) -> bool:
     """Whether a session runs inside its tenant's wall: its tree's root is
     pinned to a pool. A session no agent session is, such as a validation
-    session, is its own root, and no principal pinned it."""
+    session, is its own root, and no principal pinned it: the checks of a
+    validation session of a session's work ask this of that session."""
     session = await sessions.read_agent_session(org_id, agent_session_id)
     root_id = agent_session_id if session is None else session.root_id
     placed = await storage.read_placement(org_id, root_id)

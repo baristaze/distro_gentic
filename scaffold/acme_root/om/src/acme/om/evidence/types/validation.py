@@ -52,7 +52,11 @@ class ExecutionRequest(OmBase):
     runs. A check may still write a new file in a folder either matches.
     Nothing of the agent's workspace or environment is in it. Each check
     runs at most its count of trials; one with a rate stops where `rates.stops_at` says its
-    rule stops, at the confidence given here, and nowhere else."""
+    rule stops, at the confidence given here, and nowhere else. `work_of`
+    names the session whose work a session with no agent validates, when
+    one does: the instance takes that session's pin, its base and its side
+    of its tenant's wall, as that session's own validation would, never
+    `agent_session_id`'s."""
 
     agent_session_id: UUID
     agent_project: str = Field(pattern=AGENT_PROJECT)
@@ -66,6 +70,7 @@ class ExecutionRequest(OmBase):
     source_agent_project: str | None = Field(default=None, pattern=AGENT_PROJECT)
     base: str | None = Field(default=None, pattern=VERSION)
     untouched: tuple[PATTERN, ...] = ()
+    work_of: UUID | None = None
 
     @model_validator(mode="after")
     def _a_count_a_check(self) -> Self:

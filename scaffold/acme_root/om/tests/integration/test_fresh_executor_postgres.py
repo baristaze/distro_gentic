@@ -10,7 +10,8 @@ a head that plants a runner of its own still runs the base's, a head's
 head whose code changes the base's fixture while it runs has no verdict,
 and a check may write a new file beside that fixture. A session pinned to
 its agent project's workspace base has its checks run on that base, with no
-network, so what its setup installed is there for them."""
+network, so what its setup installed is there for them, and so does a
+validation session of that session's work."""
 
 import subprocess
 from collections.abc import AsyncIterator
@@ -468,3 +469,52 @@ async def test_a_sessions_checks_run_on_the_workspace_base_it_pinned(
         owner, agent_session_id, Result(claim=Claim.SUCCEEDED, evidence=(record.id,))
     )
     assert (verdict.accepted, verdict.verified) == (True, True), verdict.reason
+
+
+# A validation session of a pinned session's work: its check runs on the
+# workspace base that session pinned, through the pin the root reads, and
+# finds what the setup installed. One that names no session runs bare.
+
+
+async def test_a_validation_session_of_a_sessions_work_runs_on_the_base_it_pinned(
+    storage: StoragePostgresImpl, tmp_path: Path
+) -> None:
+    delivered = Delivered(storage, tmp_path)
+    owner, agent_session_id, head = await delivered.session({"src/cart.py": NEEDS_WORKSPACE_BASE})
+    await pin(storage, owner, agent_session_id)
+    validations = delivered.managers.platform_agents
+    records: dict[str, ExecutionRecord] = {}
+    for name, work_of in (("of its work", agent_session_id), ("of no session", None)):
+        start = ValidationStart(
+            id=new_id(),
+            agent_project_id=delivered.agent_project_id,
+            check_name="unit",
+            head=head,
+            base=delivered.repository.base,
+            work_of=work_of,
+        )
+        await validations.start_validation(owner, start)
+        claimed = await delivered.managers.work.claim(
+            RequestContext(request_id=new_id(), app=WORKER),
+            "default",
+            (ValidationWorkKind.VALIDATION,),
+            "maintenance-1",
+            timedelta(seconds=30),
+        )
+        assert claimed is not None
+        ctx, item = claimed
+        finished = await validations.run_validation(ctx, item.target_id)
+        await delivered.managers.work.complete(ctx, item)
+        (records[name],) = (
+            await delivered.managers.evidence.get_runs(ctx, start.id, None, 10)
+        ).items
+        assert finished.run_id == records[name].id, name
+        assert gone(UUID(records[name].executor.removeprefix("executor:"))), name
+
+    ran = records["of its work"]
+    assert (ran.version, ran.outcome, ran.isolation) == (head, RunOutcome.PASSED, "container"), (
+        "the check imports what the workspace base's setup installed"
+    )
+    assert ran.run_image.image == AGENT_WORKSPACE_BASE.image
+    bare = records["of no session"]
+    assert bare.outcome is RunOutcome.ERRORED, "the executor's own image lacks the module"
