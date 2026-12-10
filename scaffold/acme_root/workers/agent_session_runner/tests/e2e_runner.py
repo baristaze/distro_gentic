@@ -4,8 +4,8 @@ them: the same `main`, run as a process of its own over the compose stack.
 
     python workers/agent_session_runner/tests/e2e_runner.py serve
 
-The suite names a corpus root, so the platform's agents and their tools
-ship, its `run_command` among them. The ports stand in for what a product
+The corpus root `.env` names ships the platform's agents and their tools,
+its `run_command` among them. The ports stand in for what a product
 brings: an executor that writes the results stream a fresh executor would,
 and each bound repository cloned from a folder of bare repositories on
 this host (`E2E_REPOSITORIES`) instead of over HTTPS.

@@ -146,12 +146,13 @@ The browser check needs the whole stack up: the API, the maintenance
 worker, the session runner on the scripted provider, and this dev server.
 It starts none of them. The session runner reads its script from
 `ACME_LLM_SCRIPT`, which `portal_check.py` writes, and a session's kind
-is registered only when `ACME_CORPUS_ROOT` is set:
+is registered only when `ACME_CORPUS_ROOT` is set, as `.env.example` sets
+it:
 
 ```bash
 uv run --package acme-api python services/api/tests/portal_check.py script .local/model-script.json
 # start the runner with ACME_LLM_PROVIDERS=scripted, ACME_LLM_SCRIPT,
-# ACME_LLM_SCRIPT_PACE_SECONDS=0.15, and ACME_CORPUS_ROOT set
+# and ACME_LLM_SCRIPT_PACE_SECONDS=0.15
 ACME_PORTAL_URL=http://127.0.0.1:5173 pnpm --filter @acme/portal e2e
 ```
 
@@ -216,8 +217,9 @@ software engineer's branch. It gives control back and reads the agent's
 reply, hides and shows the pane, and reloads to find its tabs kept.
 
 The sub-agents check runs on the same stack, with `ACME_CORPUS_ROOT` set
-for the check too, since the tree it writes starts the scene's software
-engineer, and on a runner of its own, since it plays the scene:
+for the check too, as `.env` sets it, since the tree it writes starts the
+scene's software engineer, and on a runner of its own, since it plays the
+scene:
 
 ```bash
 ACME_PORTAL_URL=http://127.0.0.1:5173 pnpm --filter @acme/portal e2e e2e/subagents.spec.ts
