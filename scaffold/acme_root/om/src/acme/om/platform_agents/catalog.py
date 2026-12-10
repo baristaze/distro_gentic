@@ -8,6 +8,7 @@ which carries the assistant's corpus, read once at boot from the
 knowledge map (`read_corpus`)."""
 
 from collections.abc import Callable, Iterable
+from datetime import timedelta
 from pathlib import Path
 
 from acme.integrations.events import IntegrationInterface
@@ -27,11 +28,13 @@ from acme.om.hosts import HostsManagerInterface
 from acme.om.intake import IntakeManagerInterface
 from acme.om.intake.tools import COMMENT, CommentImpl
 from acme.om.platform_agents import rules
+from acme.om.platform_agents.kinds import VALIDATION_POLL
 from acme.om.platform_agents.kinds.platform_assistant.kind import (
     PLATFORM_ASSISTANT_KIND,
     PRODUCT_OBJECT_MODEL,
 )
 from acme.om.platform_agents.kinds.support_assistant.kind import SUPPORT_ASSISTANT_KIND
+from acme.om.platform_agents.manager import PlatformAgentsManagerInterface
 from acme.om.platform_agents.tools.agent_knowledge import (
     ReadAgentKnowledgeImpl,
     SearchAgentKnowledgeImpl,
@@ -57,6 +60,10 @@ from acme.om.platform_agents.tools.review import (
     ReadPullRequestFileImpl,
     ReadPullRequestImpl,
     SubmitReviewImpl,
+)
+from acme.om.platform_agents.tools.validation_sessions import (
+    ReadValidationSessionImpl,
+    StartValidationSessionImpl,
 )
 from acme.om.platform_agents.tools.work_product import (
     OpenPullRequestImpl,
@@ -116,6 +123,8 @@ def with_shipped(
     agent_knowledge: Callable[[], AgentKnowledgeManagerInterface],
     integrations: Callable[[str], IntegrationInterface],
     budgets: Callable[[], SpendBudgetsManagerInterface],
+    platform_agents: Callable[[], PlatformAgentsManagerInterface],
+    validation_poll: timedelta = VALIDATION_POLL,
 ) -> tuple[ToolInterface, ...]:
     """The platform's tools, then the adopter's. The managers come late, as
     callables the root answers once it has built them; `intake`,
@@ -123,7 +132,8 @@ def with_shipped(
     process that builds them answers them. `integrations` answers the
     integration of a name, the forge's among them, which the reviewer's
     reads reach, and the forge's comment when the process wires none of its
-    own."""
+    own. A lead's read of a validation session looks again at each
+    `validation_poll` while its check waits or runs."""
     own_specs = (
         ListFilesImpl.SPEC,
         ReadFileImpl.SPEC,
@@ -153,6 +163,8 @@ def with_shipped(
         SubmitReviewImpl.SPEC,
         ListHostsImpl.SPEC,
         ReadSpendImpl.SPEC,
+        StartValidationSessionImpl.SPEC,
+        ReadValidationSessionImpl.SPEC,
     )
     theirs = tuple(adopter)
     names = frozenset({spec.name for spec in own_specs} | {COMMENT} | {t.spec.name for t in theirs})
@@ -186,6 +198,8 @@ def with_shipped(
         SubmitReviewImpl(),
         ListHostsImpl(hosts),
         ReadSpendImpl(budgets),
+        StartValidationSessionImpl(platform_agents, agent_projects, sessions, evidence),
+        ReadValidationSessionImpl(platform_agents, validation_poll),
     )
     # The forge's comment, which the reviewer names, joins them unless the
     # process wires its own over the intake it builds.

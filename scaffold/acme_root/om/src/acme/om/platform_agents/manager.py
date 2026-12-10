@@ -12,7 +12,11 @@ from abc import ABC, abstractmethod
 from uuid import UUID
 
 from acme.om.context import TenantContext
-from acme.om.platform_agents.types.validation import ValidationSession, ValidationStart
+from acme.om.platform_agents.types.validation import (
+    ValidationSession,
+    ValidationStart,
+    ValidationVerdict,
+)
 
 
 class PlatformAgentsManagerInterface(ABC):
@@ -35,6 +39,15 @@ class PlatformAgentsManagerInterface(ABC):
     async def get_validation(self, ctx: TenantContext, agent_session_id: UUID) -> ValidationSession:
         """A validation session of the tenant; `NotFound` when another tenant
         holds it, or none does."""
+        ...
+
+    @abstractmethod
+    async def get_verdict(self, ctx: TenantContext, agent_session_id: UUID) -> ValidationVerdict:
+        """A validation session of the tenant, as `get_validation` reads it,
+        with its verdict once its run is recorded: its runs read from the
+        evidence, at the grade its agent project's policy asks of the check
+        now. Every reader of a verdict reads it here, the API and a lead's
+        tool alike."""
         ...
 
     @abstractmethod

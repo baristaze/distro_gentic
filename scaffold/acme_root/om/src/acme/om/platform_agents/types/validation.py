@@ -5,7 +5,8 @@ session holds which of its agent project's checks it runs, at which commit and
 from which protected source, the API key its starter started it on, if
 one, and, once the run is recorded, which record it is. A check that
 cannot run here, for good, refuses the session, which then holds why, and
-so does work that fails on its last attempt."""
+so does work that fails on its last attempt. Its verdict is read from the
+evidence its run kept (`ValidationVerdict`)."""
 
 from datetime import datetime
 from enum import StrEnum
@@ -15,6 +16,7 @@ from uuid import UUID
 from pydantic import Field, model_validator
 
 from acme.om.base import Identifiable, OmBase, Trackable
+from acme.om.evidence.types.record import ExecutionRecord
 
 CHECK = r"^[a-z][a-z0-9_.-]{0,99}$"
 """A check's name, as its agent project's policy declares it."""
@@ -81,3 +83,20 @@ class ValidationSession(Identifiable, Trackable):
         if (self.status is ValidationStatus.REFUSED) != (self.refusal is not None):
             raise ValueError("a refused session says why, and only a refused one")
         return self
+
+
+class ValidationVerdict(OmBase):
+    """A validation session with its verdict, once its run is recorded.
+    `passed` is null while it waits. The run passes when it passed, at
+    least one of its cases did, and what served it meets the strictest
+    grade the agent project's policy asks of the check, a twin when no
+    requirement names it: a run on a double, or with a dependency that was
+    not there, never passes. A rated check passes only as its requirements
+    judge its trials together, and `record` is its last trial. `reason`
+    says why it did not pass. A refused session never passes: `reason` is
+    its refusal, and `record` is null."""
+
+    session: ValidationSession
+    passed: bool | None = None
+    reason: str | None = None
+    record: ExecutionRecord | None = None

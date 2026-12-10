@@ -290,6 +290,6 @@ def build_platform_services(
         connectors=ConnectorsServiceImpl(connectors),
         tools=ToolsServiceImpl(managers.tools),
         retention=RetentionServiceImpl(managers.retention),
-        validations=ValidationsServiceImpl(managers.platform_agents, managers.evidence),
+        validations=ValidationsServiceImpl(managers.platform_agents),
         products=products,
     )
