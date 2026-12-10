@@ -66,7 +66,16 @@ const signedIn: RouteObject[] = [
 
 export const routes: RouteObject[] = [
   { element: <AuthenticatedShell />, errorElement: <RouteError />, children: signedIn },
-  { path: "/auth/callback", element: <CallbackPage />, errorElement: <RouteError /> },
+  // The callback reads the slot: a product may name where a sign-in lands.
+  {
+    path: "/auth/callback",
+    element: (
+      <SlotProvider slot={SLOT}>
+        <CallbackPage />
+      </SlotProvider>
+    ),
+    errorElement: <RouteError />,
+  },
   // The identity provider's "initiate login" address: it starts a sign-in at once.
   { path: "/login", element: <LoginPage />, errorElement: <RouteError /> },
   { path: "/sign-in", element: <GoOn to="/login" />, errorElement: <RouteError /> },
