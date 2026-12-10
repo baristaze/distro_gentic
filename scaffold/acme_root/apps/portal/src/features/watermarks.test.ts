@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // Every field teaches: a text field shows a realistic example of what goes
-// in while it is empty. Each platform screen mounts in the real routes,
-// shell, and slot, over a fake transport that answers as an owner of a team
-// org sees it, its record forms open, and no text field on it is without a
-// watermark. A field drawn only in a state no fixture reaches (a held call's
-// note, a workspace taken over) is held by the scan of every screen's source
-// below it.
+// in while it is empty. Each platform screen mounts in the real routes and
+// shell, on the empty slot, over a fake transport that answers as an owner
+// of a team org sees it, its record forms open, and no text field on it is
+// without a watermark. A field drawn only in a state no fixture reaches (a
+// held call's note, a workspace taken over) is held by the scan of every
+// screen's source below it.
 import { act, createElement, type ReactNode } from "react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -127,6 +127,7 @@ vi.mock("../app/api", () => {
 });
 vi.mock("../app/config", () => ({ runtimeConfig: () => ({ environment: "local" }) }));
 vi.mock("../realtime/RealtimeProvider", () => ({ RealtimeProvider: ({ children }: { children: ReactNode }) => children }));
+vi.mock("../product", async () => ({ PRODUCT: (await import("../app/product")).EMPTY_PRODUCT }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 const container = document.createElement("div");

@@ -5,7 +5,8 @@
 // portal moved still opens the screen it became. The real routes, shell,
 // pages, and org chip run over a fake transport that answers by the token
 // the tab holds; the socket is left out, since its reopening is the
-// channel's own test.
+// channel's own test. They run on the empty slot, so the chip and the
+// new-org page are the platform's whatever a copy's product fills.
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -45,6 +46,7 @@ vi.mock("./api", () => ({
 }));
 vi.mock("./config", () => ({ runtimeConfig: () => ({ environment: "local" }) }));
 vi.mock("../realtime/RealtimeProvider", () => ({ RealtimeProvider: ({ children }: { children: ReactNode }) => children }));
+vi.mock("../product", async () => ({ PRODUCT: (await import("./product")).EMPTY_PRODUCT }));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 const at = "2026-09-01T00:00:00Z";
@@ -172,6 +174,7 @@ it("lands on the new org's home after creating one at /orgs/new", async () => {
   await act(async () => container.querySelector("form")!.requestSubmit());
   await settle();
 
+  expect(net.calls.filter((call) => call.method === "post").map((call) => call.path)).toContain("/v1/orgs");
   expect(router.state.location.pathname).toBe("/");
   expect(shownOrg()).toBe("Gamma");
   const after = readsAfterSwitch();
