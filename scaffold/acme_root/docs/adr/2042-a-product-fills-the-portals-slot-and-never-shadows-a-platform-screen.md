@@ -49,7 +49,9 @@ none of them.
 - `landing`: the place and the page a sign-in lands on when it named no
   page, read from the product's own API with the sign-in's token before
   any place is entered. A sign-in sent from a page still goes back to
-  it.
+  it. A sign-in that carried an invitation never asks the product, which
+  cannot tell the place the invitation added: it enters the only place,
+  or shows the picker, as with no product.
 - `header`: drawn above each of the product's pages, inside the shell.
   The product's routes sit under a route with no path that draws it, so
   no address moves and no platform page draws it.

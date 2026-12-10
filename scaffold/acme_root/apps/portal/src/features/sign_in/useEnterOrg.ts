@@ -10,7 +10,7 @@ import { takeUpSignIn } from "../../app/takeUpSignIn";
 import { useEndReplacedAuthSession, useExchangeAuthSession } from "../../queries/tenancy";
 import { useNoticesStore } from "../../store/notices";
 import { useAuthSessionStore } from "../../store/authSession";
-import { productLanding } from "./landingModel";
+import { productLanding, type SentSignIn } from "./landingModel";
 import { chooseOrg, landingPath, type OrgChoice } from "./signInModel";
 
 /** The step every sign-in ends in: the person's places, one goes straight
@@ -41,10 +41,10 @@ export function useEnterOrg() {
   };
 
   /** Goes on with a sign-in; the answer is what to say, or null. */
-  const signedIn = async (issued: tenancy.IssuedLoginView, returnTo: string): Promise<string | null> => {
-    const landing = await productLanding(slot.landing, issued, returnTo, shellRoutes(slot));
+  const signedIn = async (issued: tenancy.IssuedLoginView, sent: SentSignIn): Promise<string | null> => {
+    const landing = await productLanding(slot.landing, issued, sent, shellRoutes(slot));
     const next: OrgChoice = landing ? { kind: "single", membership: landing.membership } : chooseOrg(issued.memberships);
-    const to = landing?.to ?? returnTo;
+    const to = landing?.to ?? sent.returnTo;
     setHeld({ token: issued.token, returnTo: to });
     setChoice(next);
     if (next.kind === "none") return "This account belongs to no organization yet.";

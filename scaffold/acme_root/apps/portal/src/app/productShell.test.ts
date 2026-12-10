@@ -265,3 +265,20 @@ it("keeps the platform's choice when the product names a place the person is not
   expect(container.textContent).toContain("Admin's own");
   expect(container.textContent).toContain("Beta");
 });
+
+it("never asks the product where a sign-in that carried an invitation lands, and keeps the platform's path", async () => {
+  useAuthSessionStore.getState().clear();
+  rememberSignIn("state_invited", { returnTo: "/", invitationToken: "inv_1", codeVerifier: "verifier" });
+  await open("/auth/callback?code=c4&state=state_invited");
+
+  expect(posts("/v1/auth/callback").map((call) => call.body)).toEqual([expect.objectContaining({ invitation_token: "inv_1" })]);
+  expect(landing.asked).toEqual([]);
+  expect(posts("/v1/auth/sessions")).toHaveLength(0);
+  expect(container.textContent).toContain("Admin's own");
+
+  await act(async () => button("Ajax").click());
+  await settle();
+  expect(posts("/v1/auth/sessions").map((call) => call.body)).toEqual([{ org_id: "o_ajax" }]);
+  expect(here()).toBe("/");
+  expect(shownOrg()).toBe("Ajax");
+});
