@@ -844,6 +844,10 @@ class RootHooksPlatformImpl(RootHooksInterface):
                 if integrations is None
                 else integrations.get_integration,
                 budgets=lambda: self.managers.spend_budgets,
+                platform_agents=lambda: self.managers.platform_agents,
+                validation_poll=(
+                    options.platform_agents_options or PlatformAgentsOptions()
+                ).validation_poll,
             )
         for kind in agent_kinds:
             # Every kind the platform runs, the product's beside its own.

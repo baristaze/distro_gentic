@@ -207,10 +207,12 @@ Readers: `search_agent_knowledge`, `read_agent_knowledge`, `search_corpus`.
 ## Validation sessions
 
 A **validation session** runs one check of an agent project's policy at
-a delivered commit, on a fresh machine, with no agent. It is `queued`
-while its work waits or runs, then `finished` with the run it recorded,
-or `refused` with the reason the check cannot run here, or with the
-error its work failed with on its last attempt.
+a delivered commit, on a fresh machine, with no agent. A member who may
+write starts one through the API, and so does a CI job. A lead starts one
+at a commit its own change delivered, and reads its verdict before it
+answers. It is `queued` while its work waits or runs, then `finished`
+with the run it recorded, or `refused` with the reason the check cannot
+run here, or with the error its work failed with on its last attempt.
 
 ## The product's own
 

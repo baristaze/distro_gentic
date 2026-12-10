@@ -164,6 +164,7 @@ def shipped_catalog() -> tuple[ToolInterface, ...]:
         agent_knowledge=unbound,  # pyright: ignore[reportArgumentType]
         integrations=unbound,  # pyright: ignore[reportArgumentType]
         budgets=unbound,  # pyright: ignore[reportArgumentType]
+        platform_agents=unbound,  # pyright: ignore[reportArgumentType]
     )
 
 

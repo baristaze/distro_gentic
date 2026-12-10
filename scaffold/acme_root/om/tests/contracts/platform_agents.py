@@ -48,6 +48,7 @@ from acme.om.intake.tools import FORGE
 from acme.om.intake.types.link import Installation
 from acme.om.platform_agents import kinds
 from acme.om.platform_agents.catalog import PlatformAgents
+from acme.om.platform_agents.impl.manager import PlatformAgentsOptions
 from acme.om.platform_agents.kinds.analysis.kind import ANALYSIS_KIND, ANALYSIS_SHARE
 from acme.om.platform_agents.kinds.software_engineer.kind import SOFTWARE_ENGINEER_KIND
 from acme.om.platform_agents.rules import TENANT_USERS
@@ -234,6 +235,11 @@ def platform_over(
             product_kinds=product_kinds,
             agent_automations=lambda: agent_automations[0],
             intake=None if forge is None else lambda: intakes[0],
+            # A suite's worker runs beside a lead's read of a validation
+            # session, so the read looks again at once.
+            platform_agents_options=PlatformAgentsOptions(
+                validation_poll=timedelta(milliseconds=1)
+            ),
         ),
         agent_root_options=AgentRootOptions(
             principal_context=live,

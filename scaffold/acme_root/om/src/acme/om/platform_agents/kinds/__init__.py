@@ -44,7 +44,9 @@ engine runs every one of them the same way.
 A lead is a kind like any other, whose toolsets include `sub_agents`: it
 starts the others as sub-agents, such as a software engineer on a change and a
 reviewer on the pull request the software engineer opens, and answers with their
-reports.
+reports. With `validation_sessions`, it starts a validation session at a
+commit its change delivered and reads the verdict before it answers, so it
+never closes its loop on the writer's word.
 
 Each kind is a folder of its own beside the others, `<kind>/`: its
 `kind.py` holds a constant for each version and `VERSIONS`, every version
@@ -123,6 +125,8 @@ SUBMIT_REVIEW = "submit_review"
 COMMENT = "comment"  # the forge's, `intake.tools`
 LIST_HOSTS = "list_hosts"
 READ_SPEND = "read_spend"
+START_VALIDATION_SESSION = "start_validation_session"
+READ_VALIDATION_SESSION = "read_validation_session"
 
 ASSISTANT_READERS = (
     READ_AGENT_SESSION,
@@ -229,6 +233,14 @@ OPERATIONS_TOOLSET = Toolset(
     tools=(LIST_HOSTS, READ_SPEND),
 )
 
+VALIDATION_SESSIONS_TOOLSET = Toolset(
+    name="validation_sessions",
+    version=1,
+    summary="Start a validation session at a commit your change delivered, and read its verdict.",
+    tools=(START_VALIDATION_SESSION, READ_VALIDATION_SESSION),
+)
+"""A lead's: no shipped kind takes it, since a lead is a product's kind."""
+
 TOOLSETS: tuple[Toolset, ...] = (
     FILES_TOOLSET,
     CODE_TOOLSET,
@@ -240,6 +252,7 @@ TOOLSETS: tuple[Toolset, ...] = (
     TOOL_OUTPUTS_TOOLSET,
     REVIEW_TOOLSET,
     OPERATIONS_TOOLSET,
+    VALIDATION_SESSIONS_TOOLSET,
 )
 """The platform's catalog of toolsets, which a product's kinds name as the
 platform's do. A product adds toolsets of its own beside them
@@ -327,6 +340,11 @@ class ValidationWorkKind(StrEnum):
     """The names of the validation session's kinds of work."""
 
     VALIDATION = "VALIDATION"  # a validation session's check, on a fresh executor
+
+
+VALIDATION_POLL = timedelta(seconds=5)
+"""How often a lead's read of a validation session looks again while its
+check waits or runs: a read of one row."""
 
 
 class ValidationPayload(OmBase):

@@ -1,16 +1,17 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from acme.om.attribution.rules import principal_of
 from acme.om.base import OmBase, utcnow
 from acme.om.context import Permission, TenantContext
 from acme.om.evidence import EvidenceManagerInterface
-from acme.om.evidence.rules import policy_key
+from acme.om.evidence.rules import policy_key, session_refusal
+from acme.om.evidence.types.record import ExecutionRecord
 from acme.om.exceptions import NotAuthorized, NotFound, PreconditionFailed, ValidationFailed
 from acme.om.outbox import OutboxRelayInterface
 from acme.om.outbox.types.row import OutboxRow, outbox_row, versioned_row
-from acme.om.platform_agents.kinds import ValidationPayload, ValidationWorkKind
+from acme.om.platform_agents.kinds import VALIDATION_POLL, ValidationPayload, ValidationWorkKind
 from acme.om.platform_agents.manager import PlatformAgentsManagerInterface
 from acme.om.platform_agents.storage import PlatformAgentsStorageInterface
 from acme.om.platform_agents.types.validation import (
@@ -18,9 +19,12 @@ from acme.om.platform_agents.types.validation import (
     ValidationSession,
     ValidationStart,
     ValidationStatus,
+    ValidationVerdict,
 )
 from acme.om.tenancy import TenancyManagerInterface
 from acme.om.work.types.work_item import work_row_kind
+
+RUNS_PAGE = 200  # a validation session's runs one read of the evidence asks for
 
 CREATED = "platform_agents.validation_session.created"
 UPDATED = "platform_agents.validation_session.updated"
@@ -28,6 +32,9 @@ UPDATED = "platform_agents.validation_session.updated"
 
 class PlatformAgentsOptions(OmBase):
     purge_batch: int = 1000  # validation sessions one purge statement deletes at most
+    # How often a lead's read of a validation session looks again while its
+    # check waits or runs (`tools.validation_sessions`).
+    validation_poll: timedelta = VALIDATION_POLL
 
 
 class PlatformAgentsManagerImpl(PlatformAgentsManagerInterface):
@@ -95,6 +102,31 @@ class PlatformAgentsManagerImpl(PlatformAgentsManagerInterface):
         if found is None:
             raise NotFound(f"validation session {agent_session_id} not found")
         return found
+
+    async def get_verdict(self, ctx: TenantContext, agent_session_id: UUID) -> ValidationVerdict:
+        session = await self.get_validation(ctx, agent_session_id)
+        if session.refusal is not None:
+            # A refused session never ran: it did not pass, and says why.
+            return ValidationVerdict(session=session, passed=False, reason=session.refusal)
+        if session.run_id is None:
+            return ValidationVerdict(session=session)
+        # The session was read in its tenant first: the evidence reads its
+        # runs by the session's id alone.
+        runs = await self._runs(ctx, session.id)
+        record = next((each for each in runs if each.id == session.run_id), None)
+        if record is None:
+            return ValidationVerdict(session=session)
+        # The run passes at the grade its agent project's policy asks of the
+        # check, never on a double or a dependency that was not there; a
+        # rated check passes only as its requirements judge its trials.
+        policy = await self._evidence.get_policy(ctx, policy_key(session.agent_project_id))
+        kept = await self._evidence.get_validations(ctx, session.id, 1)
+        order = {run: at for at, run in enumerate(kept[0].records)} if kept else {}
+        batch = [each for each in runs if each.validation_id == record.validation_id]
+        reason = session_refusal(policy, record, batch, session.head, order)
+        return ValidationVerdict(
+            session=session, passed=reason is None, reason=reason, record=record
+        )
 
     async def run_validation(self, ctx: TenantContext, agent_session_id: UUID) -> ValidationSession:
         ctx.require(Permission.WRITE)
@@ -215,6 +247,18 @@ class PlatformAgentsManagerImpl(PlatformAgentsManagerInterface):
                 f"{refused.message}"
             ) from None
         return starter
+
+    async def _runs(self, ctx: TenantContext, agent_session_id: UUID) -> list[ExecutionRecord]:
+        """Every run of the session, oldest first: a rated check's trials
+        may fill more than one page."""
+        runs: list[ExecutionRecord] = []
+        after = None
+        while True:
+            page = await self._evidence.get_runs(ctx, agent_session_id, after, RUNS_PAGE)
+            runs.extend(page.items)
+            if not page.has_more or not page.items:
+                return runs
+            after = page.items[-1].id
 
     async def _relay_all(self, ctx: TenantContext, rows: tuple[OutboxRow, ...]) -> None:
         """The write has committed; a relay that fails is left to the sweep."""
