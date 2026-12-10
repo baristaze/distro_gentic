@@ -259,7 +259,7 @@ class ExecutorAgentWorkspacesImpl(ExecutorInterface):
         # A validation session of a session's work runs where that session's
         # own validation runs: on its pin, never on the validation session's,
         # which pinned nothing and stands outside every wall.
-        session = request.work_of or request.agent_session_id
+        session = request.agent_session_id if request.work_of is None else request.work_of
         pin = await self._pinned(ctx, session)
         walled = pin is not None and pin.walled
         if walled and self._placed is None:
