@@ -1,10 +1,12 @@
-"""A forge's push of a session's commits, as git makes it on the
-integration's own host: the repository's branches fetched into a fresh,
-empty repository, the platform's bundle fetched over them with every object
-checked, and the one commit named pushed to the one ref named, forward
-only: a branch moves only to a commit built on its head, so no commit on it
-is lost. Nothing else in the bundle is written, and nothing of the system's
-or the user's git configuration takes part.
+"""A forge's push of a session's commits, and its read of a pull request
+and of a file at a commit, as git makes them on the integration's own
+host. Each starts from the repository's branches fetched into a fresh,
+empty repository. A push fetches the platform's bundle over them with
+every object checked, and pushes the one commit named to the one ref
+named, forward only: a branch moves only to a commit built on its head, so
+no commit on it is lost. Nothing else in the bundle is written. A read
+writes nothing to the repository. Nothing of the system's or the user's
+git configuration takes part.
 
 The credential, where the repository asks one, reaches git through the
 environment of the commands that ask the repository, as a basic
@@ -14,20 +16,34 @@ line, in a file, or in any message."""
 import asyncio
 import base64
 import os
+import re
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
+from acme.integrations.events import ChangedFile
 from acme.integrations.exceptions import ProviderRefused, ProviderUnavailable
 
 TIMEOUT_SECONDS = 300.0
-"""How long one git command of a push may take, a fetch included."""
+"""How long one git command of a push or a read may take, a fetch
+included."""
 INCOMING = "refs/incoming"
 """Where the bundle's refs land in the fresh repository, apart from the
 repository's own."""
 BRANCHES = "refs/heads/"
 HELD = "refs/remotes/origin/"
 """Where the repository's branches land in the fresh repository."""
+COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+"""A commit's full id, the only way a read names a commit."""
+STATUSES = {
+    "A": "added",
+    "M": "modified",
+    "D": "removed",
+    "R": "renamed",
+    "C": "copied",
+    "T": "changed",
+}
+"""How a file changed, in a forge's words, by git's letter for it."""
 
 
 async def push_bundle(
@@ -39,19 +55,7 @@ async def push_bundle(
     refuses the move; `ProviderUnavailable` when the repository cannot be
     reached."""
     with tempfile.TemporaryDirectory(prefix="forge-push-") as root:
-        repo = Path(root) / "repo"
-        env = _environment(Path(root))
-        remote = {**env, **_authorized(repository, credential)}
-        await _git(env, None, "init", "-q", "--bare", str(repo))
-        await _git(
-            remote,
-            repo,
-            "fetch",
-            "-q",
-            "--no-tags",
-            repository,
-            "+refs/heads/*:refs/remotes/origin/*",
-        )
+        repo, env = await _fetched(Path(root), repository, credential)
         if bundle:
             path = Path(root) / "incoming.bundle"
             path.write_bytes(bundle)
@@ -89,7 +93,7 @@ async def push_bundle(
                 ),
             )
         await _git(
-            remote,
+            {**env, **_authorized(repository, credential)},
             repo,
             "push",
             "-q",
@@ -100,13 +104,175 @@ async def push_bundle(
         )
 
 
+async def read_change(
+    repository: str, head: str, base: str | None, credential: tuple[str, str] | None
+) -> tuple[str, str, tuple[ChangedFile, ...]]:
+    """The change branch `head` of `repository` makes onto branch `base`,
+    the repository's default branch when None, as a forge shows its pull
+    request: the commit `head` is at, the name of `base`, and each file the
+    change makes since the commit the two branches share, with its patch.
+    `ProviderRefused` when either branch is missing or they share no
+    commit; `ProviderUnavailable` when the repository cannot be reached."""
+    with tempfile.TemporaryDirectory(prefix="forge-read-") as root:
+        repo, env = await _fetched(Path(root), repository, credential)
+        if base is None:
+            base = await _default_branch(env, repository, credential)
+        tip = await _branch(env, repo, repository, head)
+        onto = await _branch(env, repo, repository, base)
+        since = f"{onto}...{tip}"
+        listed = await _git(
+            env,
+            repo,
+            "diff",
+            "--find-renames",
+            "--name-status",
+            "-z",
+            since,
+            refused=f"{base} and {head} share no commit",
+        )
+        files: list[ChangedFile] = []
+        fields = listed.split("\0")
+        at = 0
+        while at < len(fields) and fields[at]:
+            letter = fields[at][0]
+            paths = fields[at + 1 : at + (3 if letter in "RC" else 2)]
+            at += 1 + len(paths)
+            shown = await _git(
+                env,
+                repo,
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames",
+                since,
+                "--",
+                *paths,
+            )
+            files.append(
+                ChangedFile(
+                    path=paths[-1], status=STATUSES.get(letter, "changed"), patch=_hunks(shown)
+                )
+            )
+        return tip, base, tuple(files)
+
+
+async def read_blob(
+    repository: str, commit: str, path: str, credential: tuple[str, str] | None
+) -> bytes:
+    """The file at `path` of `repository` at `commit`, a commit's full id.
+    `ProviderRefused` for a commit the repository does not hold, or a path
+    it holds no file at; `ProviderUnavailable` when the repository cannot
+    be reached."""
+    if not COMMIT.fullmatch(commit):
+        raise ProviderRefused(f"{commit} is not a commit's full id")
+    with tempfile.TemporaryDirectory(prefix="forge-read-") as root:
+        repo, env = await _fetched(Path(root), repository, credential)
+        await _git(
+            env,
+            repo,
+            "cat-file",
+            "-e",
+            f"{commit}^{{commit}}",
+            refused=f"{repository} holds no commit {commit}",
+        )
+        return await _git_bytes(
+            env,
+            repo,
+            "cat-file",
+            "blob",
+            f"{commit}:{path}",
+            refused=f"{repository} holds no file {path} at {commit}",
+        )
+
+
+async def _fetched(
+    root: Path, repository: str, credential: tuple[str, str] | None
+) -> tuple[Path, dict[str, str]]:
+    """A fresh, empty repository under `root` with the branches of
+    `repository` fetched into it under `HELD`, and the environment of the
+    commands that work in it."""
+    repo = root / "repo"
+    env = _environment(root)
+    await _git(env, None, "init", "-q", "--bare", str(repo))
+    await _git(
+        {**env, **_authorized(repository, credential)},
+        repo,
+        "fetch",
+        "-q",
+        "--no-tags",
+        repository,
+        f"+{BRANCHES}*:{HELD}*",
+    )
+    return repo, env
+
+
+async def _default_branch(
+    env: Mapping[str, str], repository: str, credential: tuple[str, str] | None
+) -> str:
+    """The name of the branch the repository's HEAD points at."""
+    listed = await _git(
+        {**env, **_authorized(repository, credential)},
+        None,
+        "ls-remote",
+        "--symref",
+        repository,
+        "HEAD",
+    )
+    for line in listed.splitlines():
+        named, _, _ = line.partition("\t")
+        if named.startswith(f"ref: {BRANCHES}"):
+            return named.removeprefix(f"ref: {BRANCHES}")
+    raise ProviderRefused(f"{repository} names no default branch")
+
+
+async def _branch(env: Mapping[str, str], repo: Path, repository: str, name: str) -> str:
+    """The commit branch `name` of the repository is at, as fetched."""
+    found = await _git(
+        env,
+        repo,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        f"{HELD}{name}^{{commit}}",
+        refused=f"{repository} has no branch {name}",
+    )
+    return found.strip()
+
+
+def _hunks(shown: str) -> str | None:
+    """The hunks of a file's diff, as a forge shows its patch: every line
+    from a hunk's `@@` header to the next file's header; None when there
+    are none, as for a binary file or a change of its mode alone."""
+    kept: list[str] = []
+    within = False
+    for line in shown.removesuffix("\n").split("\n"):
+        if line.startswith("diff --git "):
+            within = False
+        elif line.startswith("@@"):
+            within = True
+        if within:
+            kept.append(line)
+    return "\n".join(kept) if kept else None
+
+
 async def _git(
     env: Mapping[str, str], repo: Path | None, *args: str, refused: str | None = None
 ) -> str:
-    """One git command, with no replacement objects; answers what it printed.
-    A failure is the `refused` message when one is given, and unavailable
-    otherwise; git's own output never reaches a message."""
-    argv = ["git", "--no-replace-objects"]
+    """One git command, as `_git_bytes` runs it; answers what it printed, as
+    text."""
+    out = await _git_bytes(env, repo, *args, refused=refused)
+    return out.decode(errors="replace")
+
+
+async def _git_bytes(
+    env: Mapping[str, str], repo: Path | None, *args: str, refused: str | None = None
+) -> bytes:
+    """One git command, with no replacement objects and every path taken as
+    it is spelled; answers what it printed. A failure is the `refused`
+    message when one is given, and unavailable otherwise; git's own output
+    never reaches a message."""
+    argv = ["git", "--no-replace-objects", "--literal-pathspecs"]
     if repo is not None:
         argv += ["--git-dir", str(repo)]
     process = await asyncio.create_subprocess_exec(
@@ -122,12 +288,14 @@ async def _git(
     except TimeoutError:
         process.kill()
         await process.wait()
-        raise ProviderUnavailable(f"git {args[0]} of a push ran past its time") from None
+        raise ProviderUnavailable(f"git {args[0]} of the forge ran past its time") from None
     if process.returncode != 0:
         if refused is not None:
             raise ProviderRefused(refused)
-        raise ProviderUnavailable(f"git {args[0]} of a push ended with exit {process.returncode}")
-    return out.decode()
+        raise ProviderUnavailable(
+            f"git {args[0]} of the forge ended with exit {process.returncode}"
+        )
+    return out
 
 
 def _environment(home: Path) -> dict[str, str]:

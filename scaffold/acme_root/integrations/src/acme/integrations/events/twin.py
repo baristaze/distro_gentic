@@ -26,12 +26,16 @@ So two tenants each connect an installation of their own. Made to write
 (`writes`), it also pushes each ref's commits to the repository for real,
 from the platform's bundle, as a forge does (`git.py`), with a
 repository's `credential` where it is given one: the local stack's forge
-twin writes, so the next loop finds what was pushed. Made not to, it holds
-names alone, with no commits behind them. A pull request it is to answer a
-read of is recorded in it, with its files at its head
-(`record_pull_request`), and read through its owner's installation as a
-write goes. Any other integration's twin holds no repository, and a chat's
-ignores the installation a post names."""
+twin writes, so the next loop finds what was pushed. And it answers a read
+of a pull request it opened, named by its id or as `owner/name#n`, from
+the repository as it is: the commit its branch is at, the files it changes
+since its base, and its files at a commit, so a review runs on the local
+stack as it does on a forge. Made not to write, it holds names alone, with
+no commits behind them. A pull request recorded in it, with its files at
+its head (`record_pull_request`), answers a read whether it writes or not.
+Every read goes through its owner's installation, as a write does. Any
+other integration's twin holds no repository, and a chat's ignores the
+installation a post names."""
 
 import hashlib
 import hmac
@@ -53,7 +57,7 @@ from acme.integrations.events import (
     PullRequestRead,
     delivery_key,
 )
-from acme.integrations.events.git import push_bundle
+from acme.integrations.events.git import push_bundle, read_blob, read_change
 from acme.integrations.exceptions import DeliveryRefused, ProviderRefused
 
 SIGNATURE_HEADER = "twin-signature"
@@ -79,11 +83,22 @@ def owner_of(target: str) -> str | None:
     repository's name, in its address (`https://host/owner/name.git`, or a
     path) or in a pull request's name (`owner/name#12`); None when it names
     a single segment."""
+    segments = _segments(target)
+    return segments[-2].lower() if len(segments) > 1 else None
+
+
+def address_of(repository: str, number: int) -> str:
+    """The name of pull request `number` of `repository`, as a forge names
+    it: `owner/name#12`, the repository's name without `.git`, lowercase."""
+    owner, name = _segments(repository)[-2:]
+    return f"{owner}/{name.removesuffix('.git')}#{number}".lower()
+
+
+def _segments(target: str) -> list[str]:
     path = target.partition("#")[0]
     if "://" in path:
         path = urlsplit(path).path
-    segments = [segment for segment in path.split("/") if segment]
-    return segments[-2].lower() if len(segments) > 1 else None
+    return [segment for segment in path.split("/") if segment]
 
 
 def sign(payload: bytes, secret: str, at: datetime) -> str:
@@ -152,6 +167,9 @@ class IntegrationTwinImpl(IntegrationInterface):
         head."""
         self.pull_requests: list[OpenedPullRequest] = []
         """Every pull request the platform opened through the twin, in order."""
+        self._addresses: dict[str, str] = {}
+        """The name of each pull request the twin opened, `owner/name#n`, by
+        its id."""
         self._recorded: dict[str, PullRequestRead] = {}
         self._contents: dict[tuple[str, str, str], bytes] = {}
 
@@ -281,24 +299,57 @@ class IntegrationTwinImpl(IntegrationInterface):
             provenance=TWIN,
         )
         self.pull_requests.append(opened)
+        self._addresses[opened.id] = address_of(repository, number)
         return opened
 
     async def read_pull_request(self, address: str, *, installation: str) -> PullRequestRead:
         self._holds_repositories()
         self._through(installation, address)
         held = self._recorded.get(address.lower())
-        if held is None:
+        if held is not None:
+            return held
+        opened = self._opened(address)
+        if opened is None:
             raise ProviderRefused(f"the twin holds no pull request {address}")
-        return held
+        head, base, files = await read_change(
+            opened.repository, opened.head, opened.base, self._credential
+        )
+        return PullRequestRead(
+            address=self._addresses[opened.id],
+            url=opened.url,
+            title=opened.title,
+            body=opened.body,
+            state="open",
+            head=head,
+            head_ref=opened.head,
+            base_ref=base,
+            files=files,
+            provenance=TWIN,
+        )
 
     async def read_file(self, address: str, path: str, ref: str, *, installation: str) -> bytes:
         self._holds_repositories()
         self._through(installation, address)
         repository = address.partition("#")[0].lower()
         content = self._contents.get((repository, ref, path))
-        if content is None:
+        if content is not None:
+            return content
+        opened = self._opened(address)
+        if opened is None:
             raise ProviderRefused(f"{repository} holds no file {path} at {ref}")
-        return content
+        return await read_blob(opened.repository, ref, path, self._credential)
+
+    def _opened(self, address: str) -> OpenedPullRequest | None:
+        """The pull request the twin opened that `address` names, by its id
+        or as `owner/name#n`, once the twin writes: one that does not holds
+        no repository to read it from."""
+        if not self._writes:
+            return None
+        named = address.lower()
+        return next(
+            (pull for pull in self.pull_requests if named in (pull.id, self._addresses[pull.id])),
+            None,
+        )
 
     def _holds_repositories(self) -> None:
         if self._name != FORGE:

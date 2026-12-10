@@ -3,10 +3,13 @@ the configured root refuses it anywhere but a local environment: what it
 signs, what it verifies, and what it records say `twin`, whatever a
 delivery claims. The forge's twin holds each owner's repositories by an
 installation of that owner's own, and refuses a write through any other,
-and a read of a recorded pull request too."""
+and a read of a pull request too: one recorded in it, or, made to write,
+one it opened, which it reads from the repository it pushed to."""
 
 import json
+import subprocess
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -206,3 +209,135 @@ async def test_a_recorded_pull_request_reads_back_through_its_owners_installatio
     ):
         with pytest.raises(ProviderRefused):
             await refused
+
+
+def git(where: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(where), *args], check=True, capture_output=True, text=True
+    )
+    return done.stdout.rstrip()
+
+
+def a_repository(tmp_path: Path) -> tuple[str, str, bytes]:
+    """A repository of the owner `ajax` on disk, whose `main` holds a cart
+    and a note, and a branch `sessions/7` that changes the cart, adds a
+    file, and removes the note: the repository, the branch's head, and the
+    bundle of its commits, as the platform pushes them."""
+    repository = tmp_path / "ajax" / "first.git"
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(repository)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
+    (seed / "src").mkdir()
+    (seed / "src" / "cart.py").write_text("a\n")
+    (seed / "note.txt").write_text("a note\n")
+    git(seed, "add", "src", "note.txt")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "1")
+    git(seed, "push", "-q", str(repository), "main")
+    git(seed, "checkout", "-q", "-b", "sessions/7")
+    (seed / "src" / "cart.py").write_text("b\n")
+    (seed / "src" / "new.py").write_text("NEW = 1\n")
+    git(seed, "rm", "-q", "note.txt")
+    git(seed, "add", "src")
+    git(seed, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "2")
+    git(seed, "bundle", "create", "-q", str(tmp_path / "work.bundle"), "sessions/7")
+    return str(repository), git(seed, "rev-parse", "HEAD"), (tmp_path / "work.bundle").read_bytes()
+
+
+@pytest.mark.parametrize("base", ["main", None], ids=["onto-main", "onto-the-default"])
+async def test_a_pull_request_the_writing_twin_opened_reads_back_from_its_repository(
+    tmp_path: Path, base: str | None
+) -> None:
+    repository, head, bundle = a_repository(tmp_path)
+    forge, mine = IntegrationTwinImpl("forge", writes=True), twin_installation("ajax")
+    await forge.push(repository, "refs/heads/sessions/7", head, bundle, installation=mine)
+    opened = await forge.open_pull_request(
+        repository, "sessions/7", base, "Fix the cart", "It held a.", installation=mine
+    )
+
+    # Named by its id, as the platform records it, or as owner/name#n.
+    for named in (opened.id, "ajax/first#1", "Ajax/First#1"):
+        read = await forge.read_pull_request(named, installation=mine)
+        assert (read.address, read.url, read.title, read.body, read.state) == (
+            "ajax/first#1",
+            opened.url,
+            "Fix the cart",
+            "It held a.",
+            "open",
+        )
+        assert (read.head, read.head_ref, read.base_ref, read.provenance) == (
+            head,
+            "sessions/7",
+            "main",
+            "twin",
+        )
+        assert [(f.path, f.status, f.patch) for f in read.files] == [
+            ("note.txt", "removed", "@@ -1 +0,0 @@\n-a note"),
+            ("src/cart.py", "modified", "@@ -1 +1 @@\n-a\n+b"),
+            ("src/new.py", "added", "@@ -0,0 +1 @@\n+NEW = 1"),
+        ]
+    assert await forge.read_file("ajax/first#1", "src/cart.py", head, installation=mine) == b"b\n"
+    assert await forge.read_file(opened.id, "src/new.py", head, installation=mine) == b"NEW = 1\n"
+    for refused in (
+        forge.read_file("ajax/first#1", "note.txt", head, installation=mine),
+        forge.read_file("ajax/first#1", "src/cart.py", "0" * 40, installation=mine),
+        forge.read_file("ajax/first#1", "src/cart.py", "sessions/7", installation=mine),
+        forge.read_pull_request("ajax/first#2", installation=mine),
+    ):
+        with pytest.raises(ProviderRefused):
+            await refused
+
+
+async def test_a_pull_request_the_twin_opened_is_read_through_its_owners_installation_alone(
+    tmp_path: Path,
+) -> None:
+    repository, head, bundle = a_repository(tmp_path)
+    forge, mine = IntegrationTwinImpl("forge", writes=True), twin_installation("ajax")
+    await forge.push(repository, "refs/heads/sessions/7", head, bundle, installation=mine)
+    opened = await forge.open_pull_request(
+        repository, "sessions/7", "main", "Fix the cart", "", installation=mine
+    )
+    other = twin_installation("brio")
+
+    # A read through another owner's installation is refused, as a write
+    # through it is, and an address of that owner's names nothing of ajax's.
+    for refused in (
+        forge.push(repository, "refs/heads/sessions/7", head, b"", installation=other),
+        forge.open_pull_request(repository, "sessions/7", "main", "T", "", installation=other),
+        forge.read_pull_request(opened.id, installation=other),
+        forge.read_pull_request("ajax/first#1", installation=other),
+        forge.read_file("ajax/first#1", "src/cart.py", head, installation=other),
+        forge.read_pull_request("brio/first#1", installation=other),
+    ):
+        with pytest.raises(ProviderRefused, match="holds no"):
+            await refused
+
+
+async def test_a_twin_made_not_to_write_answers_only_the_pull_requests_recorded_in_it() -> None:
+    forge, mine = IntegrationTwinImpl("forge"), twin_installation("ajax")
+    repository = "https://example.test/ajax/first.git"
+    await forge.push(repository, "refs/heads/x", "abc", b"", installation=mine)
+    opened = await forge.open_pull_request(repository, "x", "main", "T", "B", installation=mine)
+
+    for refused in (
+        forge.read_pull_request(opened.id, installation=mine),
+        forge.read_pull_request("ajax/first#1", installation=mine),
+        forge.read_file("ajax/first#1", "src/cart.py", "abc", installation=mine),
+    ):
+        with pytest.raises(ProviderRefused, match="holds no"):
+            await refused
+    recorded = PullRequestRead(
+        address="ajax/first#1",
+        url="twin://ajax/first/pull/1",
+        title="T",
+        body="B",
+        state="open",
+        head="abc",
+        head_ref="x",
+        base_ref="main",
+        files=(ChangedFile(path="src/cart.py", status="modified"),),
+        provenance="real",
+    )
+    forge.record_pull_request(recorded, {"src/cart.py": b"b\n"})
+    read = await forge.read_pull_request("ajax/first#1", installation=mine)
+    assert read == recorded.model_copy(update={"provenance": "twin"})
+    assert await forge.read_file("ajax/first#1", "src/cart.py", "abc", installation=mine) == b"b\n"
