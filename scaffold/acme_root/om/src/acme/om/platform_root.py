@@ -7,6 +7,7 @@ platform's kinds is `ProductKinds`, declared once in
 `acme.om.product_kinds`. Every process builds its managers with
 `build_platform_managers`."""
 
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -60,7 +61,8 @@ from acme.om.agent_workspaces.types.host import HostOffer
 from acme.om.agents import AgentsManagerInterface, ResultGateInterface
 from acme.om.agents.hooks import LoopHooksInterface
 from acme.om.agents.impl.hooks import LoopHooksNullImpl
-from acme.om.agents.types.kind import AgentKind, AgentKindCatalog
+from acme.om.agents.rules import start_refusal
+from acme.om.agents.types.kind import AgentKind, AgentKindCatalog, Starter
 from acme.om.base import utcnow
 from acme.om.benchmarks import BenchmarksManagerInterface
 from acme.om.benchmarks.impl.manager import BenchmarksManagerImpl
@@ -133,8 +135,11 @@ from acme.om.platform_agents.kinds import (
     TOOLSETS,
     WARM_GRACE,
     WORKSPACE_BASE_KINDS,
+    hand_off_to,
+    handoff_toolset,
 )
 from acme.om.platform_agents.shipped import FOLDERS, SHIPPED
+from acme.om.platform_agents.tools.handoff import HandOffImpl
 from acme.om.platform_loop_hooks import PlatformLoopHooksImpl
 from acme.om.privacy import PrivacyManagerInterface
 from acme.om.privacy.impl.keys import AgentSessionKeysImpl
@@ -164,7 +169,7 @@ from acme.om.tools.impl.manager import ForkPoints, ToolsOptions
 from acme.om.tools.impl.snapshots import SnapshotStore
 from acme.om.tools.tool import ToolInterface
 from acme.om.tools.types.policy import Decision, ToolPolicyLayer, ToolPolicyRule
-from acme.om.tools.types.tool import ToolClass
+from acme.om.tools.types.tool import TOOL_NAME, ToolClass
 from acme.om.tools.types.toolset import Toolset
 from acme.om.trust.owners import SecretOwnerInterface
 from acme.om.watch.kinds import StreamKind
@@ -280,6 +285,15 @@ class ProductKinds:
     assistant's current version reads it beside the platform's
     (`docs/object-model.md`), which a product never edits, and a document
     the assistant's corpus does not hold is refused at boot.
+    It names the kinds of its own a hand-off may start (`handoffs`), as
+    the platform's `handoff` toolset starts its software engineer: each
+    is a toolset (`platform_agents.kinds.handoff_toolset`) holding the one
+    tool that hands work to that kind, which the root builds, and a kind
+    of its own that names the toolset may hand an objective to that kind.
+    A name that is no agent kind of its own, or whose latest version a
+    person may not start, is refused, since its person confirms the
+    session a hand-off makes; so is a toolset of its own under a
+    hand-off's name.
     Its agent kinds, those it names alone (`agents`) and its folders'
     versions, join the platform's catalog, which refuses a version
     declared twice; a kind it declares as two folders, or as a folder and
@@ -310,12 +324,20 @@ class ProductKinds:
     toolsets: tuple[Toolset, ...] = ()
     graces: Mapping[str, timedelta] = field(default_factory=lambda: {})
     workspace_bases: frozenset[tuple[str, int]] = frozenset()
+    handoffs: tuple[str, ...] = ()
 
     @property
     def agent_kinds(self) -> tuple[AgentKind, ...]:
         """Every version of every kind of the product's: those it names
         alone, then its folders'."""
         return (*self.agents, *(version for folder in self.folders for version in folder.versions))
+
+    def handoff_tools(
+        self, agents: Callable[[], AgentsManagerInterface]
+    ) -> tuple[ToolInterface, ...]:
+        """The tool of each hand-off the product declares, which hands work to
+        a new session of its kind through `agents`, read when it is called."""
+        return tuple(HandOffImpl(agents, kind) for kind in self.handoffs)
 
     def __post_init__(self) -> None:
         platform = {toolset.name for toolset in TOOLSETS}
@@ -336,6 +358,13 @@ class ProductKinds:
             if kind.name in named:
                 raise ValueError(f"the product declares {kind.name} as a folder and alone")
         own = {kind.name for kind in self.agent_kinds}
+        self._check_handoffs(own, {toolset.name for toolset in self.toolsets})
+        declared.update(
+            {
+                (toolset.name, toolset.version): toolset
+                for toolset in map(handoff_toolset, self.handoffs)
+            }
+        )
         for kind in self.agent_kinds:
             for toolset in (*kind.toolsets, *kind.deferred):
                 if declared.get((toolset.name, toolset.version)) != toolset:
@@ -374,6 +403,39 @@ class ProductKinds:
                         f"stream kind {stream.name} is {role} by {kind}, "
                         "which is no claimant kind of the product's"
                     )
+
+    def _check_handoffs(self, own: set[str], toolsets: set[str]) -> None:
+        """A hand-off names a kind of the product's own, once, whose tool's
+        name is a tool name and whose latest version a person may start; no
+        toolset of the product's takes its toolset's name."""
+        twice = sorted({kind for kind in self.handoffs if self.handoffs.count(kind) > 1})
+        if twice:
+            raise ValueError(f"the product names the hand-off to {twice[0]} twice")
+        for name in self.handoffs:
+            if name not in own:
+                raise ValueError(
+                    f"a hand-off names {name}, which is no agent kind of the product's"
+                )
+            if re.fullmatch(TOOL_NAME, hand_off_to(name)) is None:
+                raise ValueError(
+                    f"a hand-off to {name} would be a tool named {hand_off_to(name)}, which is no "
+                    "tool's name: a kind a hand-off starts is named in at most 52 lowercase "
+                    "letters, digits, and underscores"
+                )
+            if handoff_toolset(name).name in toolsets:
+                raise ValueError(
+                    f"toolset {handoff_toolset(name).name} is the hand-off to {name}, which the "
+                    "platform builds"
+                )
+            latest = max(
+                (kind for kind in self.agent_kinds if kind.name == name),
+                key=lambda kind: kind.version,
+            )
+            refusal = start_refusal(latest, Starter.PERSON)
+            if refusal is not None:
+                raise ValueError(
+                    f"a hand-off to {name} waits for its person to confirm it, and {refusal}"
+                )
 
     def warm_grace(self, kind: str) -> timedelta:
         """How long a session of `kind` keeps its workspace held after a
@@ -746,7 +808,11 @@ class RootHooksPlatformImpl(RootHooksInterface):
         self._product_resources: tuple[ProductResourceKind, ...] | None = None
         agent_kinds = (*agent.agent_kinds, *product.agent_kinds)
         folders = product.folders
-        tool_catalog = (*agent.tool_catalog, *product.tools(lambda: self.managers))
+        tool_catalog = (
+            *agent.tool_catalog,
+            *product.tools(lambda: self.managers),
+            *product.handoff_tools(lambda: self.managers.agents),
+        )
         domain_classes = (*agent.domain_classes, *product.classes)
         if options.platform_agents is not None:
             # Their tools read the managers built below, so each edge is bound

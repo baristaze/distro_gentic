@@ -58,9 +58,12 @@ pinned in its lock (`acme.om.agents.prompts`). Beside them, `manuals/` and
 
 This module holds what the kinds share. Every kind is built from the
 platform's toolsets (`TOOLSETS`), with a few tools named alone where a
-toolset would give it more than it may call. It asks a model size of each
-model role it calls (`ASKS`), and carries its warm grace (`GRACES`): how
-long its workspace stays held after a loop for a follow-up.
+toolset would give it more than it may call. A kind hands an objective
+only to a kind its toolsets name a hand-off to: the software engineer
+(`HANDOFF_TOOLSET`), or a kind of a product's own (`handoff_toolset`).
+It asks a model size of each model role it calls (`ASKS`), and carries
+its warm grace (`GRACES`): how long its workspace stays held after a
+loop for a follow-up.
 
 A validation session is not here: it runs a check with no agent at all
 (`types/validation.py`). Nothing routes a message to one kind or another:
@@ -183,6 +186,30 @@ HANDOFF_TOOLSET = Toolset(
     summary="Hand engineering work to a software engineer, in a session of its own.",
     tools=(HAND_OFF,),
 )
+
+
+def hand_off_to(kind: str) -> str:
+    """The name of the tool that hands work to a new session of `kind`: the
+    software engineer's is `HAND_OFF`."""
+    return f"hand_off_to_{kind}"
+
+
+def handoff_toolset(kind: str) -> Toolset:
+    """The toolset of the hand-off to `kind`, a kind of a product's own,
+    which holds that one tool. A kind that names it may hand an objective to
+    `kind`, never to a kind it names no hand-off to, and gains no other tool
+    by it. A product declares each `kind` a hand-off may start in its slot
+    (`ProductKinds.handoffs`), and the root builds its tool."""
+    return Toolset(
+        name=f"handoff_to_{kind}",
+        version=1,
+        summary=(
+            f"Hand work to a {kind} session of its own, which starts when its person confirms it."
+        ),
+        tools=(hand_off_to(kind),),
+    )
+
+
 TOOL_OUTPUTS_TOOLSET = Toolset(
     name="tool_outputs",
     version=1,

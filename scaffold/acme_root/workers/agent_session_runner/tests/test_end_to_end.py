@@ -82,7 +82,7 @@ from acme.om.evidence.rules import policy_key
 from acme.om.exceptions import StaleWriter
 from acme.om.matrix.types.matrix import MatrixStatus
 from acme.om.placement.rules import DEFAULT_TIER, tier_lane
-from acme.om.platform_agents.catalog import PlatformAgents, read_corpus
+from acme.om.platform_agents.settings import shipped_agents
 from acme.om.platform_root import PlatformPorts, ProductKinds
 from acme.om.privacy.impl.sealed_agent_steps import says_something
 from acme.om.spend_budgets.types.spend_budget import SpendBudget, SpendBudgetScopeKind, WindowKind
@@ -193,9 +193,9 @@ class Stack:
             "ACME_AGENT_WORKSPACES_ROOT": str(self.workspaces),
             "ACME_SENTRY_DSN": "off",
             "ACME_OTEL_ENDPOINT": "",
-            # The platform's agents and their tools ship over this checkout's
-            # knowledge map, and each bound repository is a bare one here.
-            "ACME_CORPUS_ROOT": str(REPO),
+            # The platform's agents and their tools ship over the corpus root
+            # .env names, read from this checkout as a local run reads it, and
+            # each bound repository is a bare one here.
             "E2E_REPOSITORIES": str(self.repositories),
             **env,
         }
@@ -302,10 +302,14 @@ async def a_stack(tmp_path: Path, kinds: tuple[AgentKind, ...]) -> AsyncIterator
     """The API over the stack, with `kinds` beside the platform's own."""
     # The developer's tracker and exporter are left off: an error a case
     # raises on purpose is no report. The platform's agents ship over the
-    # repository's corpus, as they do in the runner and in a deployed api,
-    # so a start classes every tool its kind offers as the runner runs it.
+    # corpus root the settings name, as `.env.example` gives it to an API run
+    # from the tree, so a start of the software engineer rests on what a
+    # fresh copy's local run serves, and classes every tool its kind offers
+    # as the runner runs it.
     settings = ApiSettings(sentry_dsn=None, otel_endpoint=None)
     settings.refuse_remote()
+    platform_agents = shipped_agents(settings, settings.environment)
+    assert platform_agents is not None, "no ACME_CORPUS_ROOT: copy .env.example to .env"
     container = AppContainer.over(
         settings,
         postgres_storage(settings),
@@ -316,7 +320,7 @@ async def a_stack(tmp_path: Path, kinds: tuple[AgentKind, ...]) -> AsyncIterator
             absent_model_providers(),
         ),
         ports=PlatformPorts(kinds=ProductKinds(agents=kinds)),
-        platform_agents=PlatformAgents(corpus=read_corpus(REPO)),
+        platform_agents=platform_agents,
     )
     app = create_app(container)
     workspaces = tmp_path / "workspaces"
