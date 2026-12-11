@@ -306,12 +306,25 @@ async def test_a_deliverys_checks_run_in_a_fresh_container_and_the_gate_confirms
 # cites those runs is judged by the result gate.
 
 OFFLINE = """\
-import os
+import socket
 
-TOTAL = 3 if os.listdir("/sys/class/net") == ["lo"] else 0
+
+def reaches_out():
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 9))
+    except OSError:
+        return False
+    finally:
+        probe.close()
+    return True
+
+
+TOTAL = 0 if reaches_out() else 3
 """
-"""A cart that totals right only where no network but the loopback is up:
-in an instance with no egress."""
+"""A cart that totals right only where no route leads out of its instance:
+in one with no egress. A datagram socket's connect sends nothing; it only
+asks for a route, which a container with no network does not hold."""
 
 
 async def test_in_local_checks_run_in_a_new_container_with_no_network_and_the_gate_judges_them(
@@ -329,7 +342,7 @@ async def test_in_local_checks_run_in_a_new_container_with_no_network_and_the_ga
         head,
         RunOutcome.PASSED,
         "container",
-    ), "the cart saw no network but the loopback, in a container"
+    ), "the cart found no route out, in a container"
     instance = UUID(validation.executor.removeprefix("executor:"))
     assert instance != agent_session_id and gone(instance), "a new container, gone after its run"
     verdict = await delivered.managers.agents.judge_result(
