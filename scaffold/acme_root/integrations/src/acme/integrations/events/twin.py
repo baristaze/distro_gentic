@@ -13,7 +13,8 @@ The platform keeps the ids the twin mints past the twin's process, so a
 process started again never mints an id an earlier one gave to something
 else. A pull request's id follows from its repository and its branch, as
 a forge holds one pull request a branch: every process names a branch's
-pull request alike, and never like another branch's. Every other id
+pull request alike, and never like another branch's. Its number, made to
+write, is never one the repository already gave (below). Every other id
 carries a mark drawn when the process starts.
 
 The signature is HMAC-SHA256 over `<timestamp>.<body>` under the twin's
@@ -37,10 +38,14 @@ twin writes, so the next loop finds what was pushed. And it answers a read
 of a pull request it opened, named by its id or as `owner/name#n`, from
 the repository as it is: the commit its branch is at, the files it changes
 since its base, and its files at a commit, so a review runs on the local
-stack as it does on a forge. It holds the pull requests it opened since
-its process started, numbered from 1, and refuses a read of one an
-earlier process opened until the platform opens it again. Made not to
-write, it holds names alone, with no commits behind them. A pull request
+stack as it does on a forge. It numbers a pull request above every number
+its repository holds, and holds the number there as a ref of its own
+(`git.py`), so no process numbers two pull requests of one repository
+alike. It answers only the pull requests it opened since its process
+started, and refuses a read of any other, by its id or by its number. One
+an earlier process opened answers by its id once the platform opens it
+again, under a new number. Made not to write, it holds names alone,
+numbered from 1, with no commits behind them. A pull request
 recorded in it, with its files at its head (`record_pull_request`),
 answers a read whether it writes or not.
 Every read goes through its owner's installation, as a write does. Any
@@ -68,7 +73,12 @@ from acme.integrations.events import (
     PullRequestRead,
     delivery_key,
 )
-from acme.integrations.events.git import push_bundle, read_blob, read_change
+from acme.integrations.events.git import (
+    number_pull_request,
+    push_bundle,
+    read_blob,
+    read_change,
+)
 from acme.integrations.exceptions import DeliveryRefused, ProviderRefused
 
 SIGNATURE_HEADER = "twin-signature"
@@ -303,10 +313,16 @@ class IntegrationTwinImpl(IntegrationInterface):
         self._through(installation, repository)
         if (repository, f"refs/heads/{head}") not in self.refs:
             raise ProviderRefused(f"{repository} has no branch {head}")
-        for opened in self.pull_requests:
-            if (opened.repository, opened.head) == (repository, head):
-                return opened
+        held = self._held(repository, head)
+        if held is not None:
+            return held
         number = len(self.pull_requests) + 1
+        if self._writes:
+            number = await number_pull_request(repository, head, self._credential)
+            # Another call of this process may have opened it meanwhile.
+            held = self._held(repository, head)
+            if held is not None:
+                return held
         opened = OpenedPullRequest(
             id=pull_request_id(repository, head),
             url=f"twin://{repository}/pull/{number}",
@@ -358,6 +374,18 @@ class IntegrationTwinImpl(IntegrationInterface):
         if opened is None:
             raise ProviderRefused(f"{repository} holds no file {path} at {ref}")
         return await read_blob(opened.repository, ref, path, self._credential)
+
+    def _held(self, repository: str, head: str) -> OpenedPullRequest | None:
+        """The pull request of branch `head` on `repository` the twin opened
+        since its process started, if any."""
+        return next(
+            (
+                pull
+                for pull in self.pull_requests
+                if (pull.repository, pull.head) == (repository, head)
+            ),
+            None,
+        )
 
     def _opened(self, address: str) -> OpenedPullRequest | None:
         """The pull request the twin opened that `address` names, by its id
