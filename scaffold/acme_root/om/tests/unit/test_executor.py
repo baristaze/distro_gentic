@@ -844,8 +844,8 @@ class Local:
         self, owner: TenantContext, agent_session_id: UUID
     ) -> tuple[HostPool, HostIdentity]:
         """The session placed in a pool of one host that makes containers,
-        and its workspace pinned to a container with no egress: the host,
-        as it reads its pool's work."""
+        and its workspace pinned to a container with no egress. Answers the
+        pool and its host, which reads the pool's work."""
         now = utcnow()
         pool = await self.managers.hosts.create_pool(
             owner,
@@ -897,11 +897,11 @@ async def test_in_local_a_walled_sessions_checks_go_to_a_host_of_its_pool_never_
     validating = asyncio.create_task(
         evidence.validate(owner, agent_session_id, RunPurpose.VALIDATION)
     )
+    # The host reads its pool's work until the run asks it, or the run ends.
     claimed = None
-    for _ in range(500):
-        if (claimed := await local.managers.hosts.claim(request(), host, 2)) is not None:
-            break
-        await asyncio.sleep(0.002)
+    while claimed is None and not validating.done():
+        claimed = await local.managers.hosts.claim(request(), host, 2)
+        await asyncio.sleep(0.005)
     assert claimed is not None, "a host of the session's pool was asked for an instance"
     asked = WorkspacePayload.model_validate(claimed[1].payload)
     assert (asked.operation, asked.pool_id, asked.instance_of) == (
