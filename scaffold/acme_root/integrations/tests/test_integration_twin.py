@@ -4,7 +4,10 @@ signs, what it verifies, and what it records say `twin`, whatever a
 delivery claims. The forge's twin holds each owner's repositories by an
 installation of that owner's own, and refuses a write through any other,
 and a read of a pull request too: one recorded in it, or, made to write,
-one it opened, which it reads from the repository it pushed to."""
+one it opened, which it reads from the repository it pushed to. A twin
+started again names a branch's pull request by the id the one before
+gave it, never by a number the repository already gave, and holds none
+the one before opened until it is opened again."""
 
 import json
 import subprocess
@@ -310,6 +313,65 @@ async def test_a_pull_request_the_twin_opened_is_read_through_its_owners_install
     ):
         with pytest.raises(ProviderRefused, match="holds no"):
             await refused
+
+
+async def test_a_twin_started_again_names_a_branchs_pull_request_alike_and_holds_none_before(
+    tmp_path: Path,
+) -> None:
+    repository, head, bundle = a_repository(tmp_path)
+    mine = twin_installation("ajax")
+    before = IntegrationTwinImpl("forge", writes=True)
+    await before.push(repository, "refs/heads/sessions/7", head, bundle, installation=mine)
+    opened = await before.open_pull_request(
+        repository, "sessions/7", "main", "Fix the cart", "", installation=mine
+    )
+
+    # Its process starts again: the twin holds no pull request the one
+    # before opened, and says so, until the platform opens it again.
+    after = IntegrationTwinImpl("forge", writes=True)
+    for refused in (
+        after.read_pull_request(opened.id, installation=mine),
+        after.read_pull_request("ajax/first#1", installation=mine),
+    ):
+        with pytest.raises(ProviderRefused, match="since its process started"):
+            await refused
+    await after.push(repository, "refs/heads/sessions/7", head, b"", installation=mine)
+    again = await after.open_pull_request(
+        repository, "sessions/7", "main", "Fix the cart", "", installation=mine
+    )
+    assert (again.id, again.url) == (opened.id, opened.url.replace("/pull/1", "/pull/2"))
+    assert (await after.read_pull_request(opened.id, installation=mine)).head == head
+
+    # Nothing else it mints repeats what the one before minted.
+    said = [await twin.post(opened.id, "Fixed.", installation=mine) for twin in (before, after)]
+    assert said[0].id != said[1].id
+
+
+async def test_a_twin_started_again_never_numbers_a_pull_request_as_the_one_before_did(
+    tmp_path: Path,
+) -> None:
+    repository, head, bundle = a_repository(tmp_path)
+    mine = twin_installation("ajax")
+    before = IntegrationTwinImpl("forge", writes=True)
+    await before.push(repository, "refs/heads/sessions/7", head, bundle, installation=mine)
+    theirs = await before.open_pull_request(
+        repository, "sessions/7", "main", "Fix the cart", "", installation=mine
+    )
+
+    # Its process starts again, and another session opens a pull request.
+    after = IntegrationTwinImpl("forge", writes=True)
+    await after.push(repository, "refs/heads/sessions/8", head, b"", installation=mine)
+    ours = await after.open_pull_request(
+        repository, "sessions/8", "main", "Fix the cart again", "", installation=mine
+    )
+    assert ours.url != theirs.url
+    assert (await after.read_pull_request("ajax/first#2", installation=mine)).head_ref == (
+        "sessions/8"
+    )
+    # The earlier session's number names nothing the twin holds: refused,
+    # never answered with the pull request it opened since.
+    with pytest.raises(ProviderRefused, match="no pull request ajax/first#1 it opened since"):
+        await after.read_pull_request("ajax/first#1", installation=mine)
 
 
 async def test_a_twin_made_not_to_write_answers_only_the_pull_requests_recorded_in_it() -> None:

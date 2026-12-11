@@ -398,9 +398,14 @@ async def test_a_session_works_a_private_repository_with_no_credential_in_its_wo
     )
     assert forge.pull_requests[0].id == opened.id
 
-    # Its commits reached the repository on its own branch alone.
+    # Its commits reached the repository on its own branch alone, beside the
+    # number the forge's twin holds there for its pull request, at its head.
     held = git(Path(remote), "for-each-ref", "--format=%(refname) %(objectname)")
-    assert held.splitlines() == [f"refs/heads/main {main}", f"refs/heads/{branch} {head}"]
+    assert held.splitlines() == [
+        f"refs/heads/main {main}",
+        f"refs/heads/{branch} {head}",
+        f"refs/twin/pull/1 {head}",
+    ]
 
     # Its work product reads with its commits, with the fetch credential.
     delivered = await managers.agent_workspaces.work_product(owner, workspace)

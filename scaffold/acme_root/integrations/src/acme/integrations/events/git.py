@@ -5,8 +5,9 @@ empty repository. A push fetches the platform's bundle over them with
 every object checked, and pushes the one commit named to the one ref
 named, forward only: a branch moves only to a commit built on its head, so
 no commit on it is lost. Nothing else in the bundle is written. A read
-writes nothing to the repository. Nothing of the system's or the user's
-git configuration takes part.
+writes nothing to the repository. A pull request's number is held in the
+repository as a ref of the twin's own, created once and never moved.
+Nothing of the system's or the user's git configuration takes part.
 
 The credential, where the repository asks one, reaches git through the
 environment of the commands that ask the repository, as a basic
@@ -33,6 +34,12 @@ repository's own."""
 BRANCHES = "refs/heads/"
 HELD = "refs/remotes/origin/"
 """Where the repository's branches land in the fresh repository."""
+PULLS = "refs/twin/pull/"
+"""Where the repository holds the number of each pull request the twin
+opened, as a ref at the commit its branch was at: a namespace of the
+twin's own, since a forge keeps `refs/pull/` to itself and refuses a push
+there."""
+NUMBERED = re.compile(r"refs/twin/pull/([1-9][0-9]*)")
 COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 """A commit's full id, the only way a read names a commit."""
 STATUSES = {
@@ -184,6 +191,58 @@ async def read_blob(
             f"{commit}:{path}",
             refused=f"{repository} holds no file {path} at {commit}",
         )
+
+
+async def number_pull_request(
+    repository: str, head: str, credential: tuple[str, str] | None
+) -> int:
+    """A number for the pull request of branch `head` on `repository`, above
+    every number the repository holds, and held there from now on as a ref
+    at the commit the branch is at (`PULLS`), so no process numbers two
+    pull requests of one repository alike. When another process takes the
+    number first, the next one is taken. `ProviderRefused` when the branch
+    is missing or the repository takes no ref; `ProviderUnavailable` when
+    it cannot be reached."""
+    with tempfile.TemporaryDirectory(prefix="forge-number-") as root:
+        repo, env = await _fetched(Path(root), repository, credential)
+        tip = await _branch(env, repo, repository, head)
+        authorized = {**env, **_authorized(repository, credential)}
+        taken = await _numbers(authorized, repository)
+        while True:
+            number = max(taken, default=0) + 1
+            ref = f"{PULLS}{number}"
+            try:
+                # A lease that expects no value creates the ref only where
+                # there is none: a number another process holds never moves.
+                await _git(
+                    authorized,
+                    repo,
+                    "push",
+                    "-q",
+                    "--no-verify",
+                    f"--force-with-lease={ref}:",
+                    repository,
+                    f"{tip}:{ref}",
+                    refused=f"{repository} took no {ref}",
+                )
+            except ProviderRefused:
+                taken = await _numbers(authorized, repository)
+                if number not in taken:
+                    raise
+                continue
+            return number
+
+
+async def _numbers(env: Mapping[str, str], repository: str) -> set[int]:
+    """Every pull request's number the repository holds (`PULLS`)."""
+    listed = await _git(env, None, "ls-remote", repository, f"{PULLS}*")
+    numbers: set[int] = set()
+    for line in listed.splitlines():
+        _, _, name = line.partition("\t")
+        found = NUMBERED.fullmatch(name)
+        if found is not None:
+            numbers.add(int(found.group(1)))
+    return numbers
 
 
 async def _fetched(

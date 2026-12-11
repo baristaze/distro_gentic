@@ -9,6 +9,14 @@ starts with `twin_`. And what it verifies is a twin's event whatever the
 body claims, since the integration says what served it, never the
 delivery.
 
+The platform keeps the ids the twin mints past the twin's process, so a
+process started again never mints an id an earlier one gave to something
+else. A pull request's id follows from its repository and its branch, as
+a forge holds one pull request a branch: every process names a branch's
+pull request alike, and never like another branch's. Its number, made to
+write, is never one the repository already gave (below). Every other id
+carries a mark drawn when the process starts.
+
 The signature is HMAC-SHA256 over `<timestamp>.<body>` under the twin's
 secret, the timestamp in whole seconds, sent as `t=<timestamp>,
 v1=<signature>` in `Twin-Signature`, and checked inside a five-minute
@@ -30,9 +38,16 @@ twin writes, so the next loop finds what was pushed. And it answers a read
 of a pull request it opened, named by its id or as `owner/name#n`, from
 the repository as it is: the commit its branch is at, the files it changes
 since its base, and its files at a commit, so a review runs on the local
-stack as it does on a forge. Made not to write, it holds names alone, with
-no commits behind them. A pull request recorded in it, with its files at
-its head (`record_pull_request`), answers a read whether it writes or not.
+stack as it does on a forge. It numbers a pull request above every number
+its repository holds, and holds the number there as a ref of its own
+(`git.py`), so no process numbers two pull requests of one repository
+alike. It answers only the pull requests it opened since its process
+started, and refuses a read of any other, by its id or by its number. One
+an earlier process opened answers by its id once the platform opens it
+again, under a new number. Made not to write, it holds names alone,
+numbered from 1, with no commits behind them. A pull request
+recorded in it, with its files at its head (`record_pull_request`),
+answers a read whether it writes or not.
 Every read goes through its owner's installation, as a write does. Any
 other integration's twin holds no repository, and a chat's ignores the
 installation a post names."""
@@ -41,6 +56,7 @@ import hashlib
 import hmac
 import itertools
 import json
+import secrets
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -57,7 +73,12 @@ from acme.integrations.events import (
     PullRequestRead,
     delivery_key,
 )
-from acme.integrations.events.git import push_bundle, read_blob, read_change
+from acme.integrations.events.git import (
+    number_pull_request,
+    push_bundle,
+    read_blob,
+    read_change,
+)
 from acme.integrations.exceptions import DeliveryRefused, ProviderRefused
 
 SIGNATURE_HEADER = "twin-signature"
@@ -92,6 +113,13 @@ def address_of(repository: str, number: int) -> str:
     it: `owner/name#12`, the repository's name without `.git`, lowercase."""
     owner, name = _segments(repository)[-2:]
     return f"{owner}/{name.removesuffix('.git')}#{number}".lower()
+
+
+def pull_request_id(repository: str, head: str) -> str:
+    """The id of the pull request of branch `head` on `repository`, the same
+    in every process: one a branch, as a forge holds one."""
+    digest = hashlib.sha256(f"{repository}\n{head}".encode()).hexdigest()
+    return f"twin_pull_request_{digest[:32]}"
 
 
 def _segments(target: str) -> list[str]:
@@ -160,6 +188,7 @@ class IntegrationTwinImpl(IntegrationInterface):
         self._writes = writes
         self._credential = credential
         self._counter = itertools.count(1)
+        self._mark = secrets.token_hex(4)
         self.posted: list[PostedMessage] = []
         """Every message the platform posted through the twin, in order."""
         self.refs: dict[tuple[str, str], str] = {}
@@ -183,7 +212,7 @@ class IntegrationTwinImpl(IntegrationInterface):
             self._contents[(repository, read.head, path)] = content
 
     def _id(self, kind: str) -> str:
-        return f"twin_{kind}_{next(self._counter):06d}"
+        return f"twin_{kind}_{self._mark}_{next(self._counter):06d}"
 
     @property
     def name(self) -> str:
@@ -284,12 +313,18 @@ class IntegrationTwinImpl(IntegrationInterface):
         self._through(installation, repository)
         if (repository, f"refs/heads/{head}") not in self.refs:
             raise ProviderRefused(f"{repository} has no branch {head}")
-        for opened in self.pull_requests:
-            if (opened.repository, opened.head) == (repository, head):
-                return opened
+        held = self._held(repository, head)
+        if held is not None:
+            return held
         number = len(self.pull_requests) + 1
+        if self._writes:
+            number = await number_pull_request(repository, head, self._credential)
+            # Another call of this process may have opened it meanwhile.
+            held = self._held(repository, head)
+            if held is not None:
+                return held
         opened = OpenedPullRequest(
-            id=self._id("pull_request"),
+            id=pull_request_id(repository, head),
             url=f"twin://{repository}/pull/{number}",
             repository=repository,
             head=head,
@@ -310,7 +345,8 @@ class IntegrationTwinImpl(IntegrationInterface):
             return held
         opened = self._opened(address)
         if opened is None:
-            raise ProviderRefused(f"the twin holds no pull request {address}")
+            since = " it opened since its process started" if self._writes else ""
+            raise ProviderRefused(f"the twin holds no pull request {address}{since}")
         head, base, files = await read_change(
             opened.repository, opened.head, opened.base, self._credential
         )
@@ -339,6 +375,18 @@ class IntegrationTwinImpl(IntegrationInterface):
             raise ProviderRefused(f"{repository} holds no file {path} at {ref}")
         return await read_blob(opened.repository, ref, path, self._credential)
 
+    def _held(self, repository: str, head: str) -> OpenedPullRequest | None:
+        """The pull request of branch `head` on `repository` the twin opened
+        since its process started, if any."""
+        return next(
+            (
+                pull
+                for pull in self.pull_requests
+                if (pull.repository, pull.head) == (repository, head)
+            ),
+            None,
+        )
+
     def _opened(self, address: str) -> OpenedPullRequest | None:
         """The pull request the twin opened that `address` names, by its id
         or as `owner/name#n`, once the twin writes: one that does not holds
@@ -363,7 +411,10 @@ class IntegrationTwinImpl(IntegrationInterface):
             opened = next((pull for pull in self.pull_requests if pull.id == target), None)
             owner = None if opened is None else owner_of(opened.repository)
         if owner is None:
-            raise ProviderRefused(f"{target} names no repository of the twin's")
+            raise ProviderRefused(
+                f"{target} names no repository of the twin's, nor a pull request it opened "
+                "since its process started"
+            )
         return twin_installation(owner)
 
     def _through(self, installation: str | None, target: str) -> None:
