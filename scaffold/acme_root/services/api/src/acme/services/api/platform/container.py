@@ -8,6 +8,7 @@ and holds what it answers."""
 from dataclasses import dataclass
 from datetime import timedelta
 
+from acme.infra.agent_workspaces import IsolationMode
 from acme.infra.root import InfraInterface
 from acme.integrations.mcp.sdk import McpClientSdkImpl
 from acme.integrations.payments import PaymentProviderInterface
@@ -165,7 +166,12 @@ def build_platform_api(
         platform_root_options=PlatformRootOptions(
             platform_agents=platform_agents,
             executor=ports.executor,
-            executor_options=ExecutorOptions(image=settings.agent_workspace_image),
+            # The executor makes its instances on this process's workspace
+            # backend, whose name is the isolation it gives.
+            executor_options=ExecutorOptions(
+                isolation=IsolationMode(settings.agent_workspace_backend),
+                image=settings.agent_workspace_image,
+            ),
             work_product=ports.work_product,
             agent_session_projects=ports.agent_session_projects,
             workspace_agent_projects=ports.workspace_agent_projects,

@@ -48,7 +48,12 @@ from acme.om.agent_workspaces.impl.agent_projects import (
     PullRequestsNullImpl,
     WorkspaceAgentProjectsBoundImpl,
 )
-from acme.om.agent_workspaces.impl.executor import ExecutorAgentWorkspacesImpl, ExecutorOptions, Pin
+from acme.om.agent_workspaces.impl.executor import (
+    APART,
+    ExecutorAgentWorkspacesImpl,
+    ExecutorOptions,
+    Pin,
+)
 from acme.om.agent_workspaces.impl.forge import SourceControlAbsentImpl, SourceControlForgeImpl
 from acme.om.agent_workspaces.impl.git import GitOptions, WorkspaceGitTransportImpl
 from acme.om.agent_workspaces.impl.manager import AgentWorkspacesManagerImpl, AgentWorkspacesOptions
@@ -661,9 +666,11 @@ class PlatformRootOptions:
     executor validation runs on, and `work_product`, which reads what a
     session delivered, and which the result gate reads too. None wires the
     platform's executor, a fresh instance of the cloud's for each run, made
-    and recorded as `executor_options` say, the image the process's
-    workspaces run among them, or in `local` the loud null, which refuses
-    every validation; and the workspaces' work product, the session's
+    and recorded as `executor_options` say: the process's workspace backend,
+    and the image its workspaces run, among them. In `local`, a backend that
+    holds no instance apart from this machine (`none`, `host`, `account`)
+    wires the loud null instead, which refuses every validation and names
+    the backend. None also wires the workspaces' work product, the session's
     branch as its repository holds it, with the workspace this process
     holds for the session telling what was not delivered; one it does not
     hold, or one of no bound repository, is refused, so no success counts
@@ -1227,16 +1234,27 @@ class RootHooksPlatformImpl(RootHooksInterface):
             record_seal=self._records,
         )
         # What makes a result: the runs, the policies, and validation on the
-        # executor, apart from every agent's workspace. Outside `local`, it is
-        # the platform's own: an instance made for each run. For a session of
-        # the cloud, it is the cloud's, on the provider and the transport
-        # infra chose. For a session inside its tenant's wall, a host of its
-        # pool makes it to the session's pinned isolation, and the exec relay
-        # reaches it; the exec relay is built after, so the edge is bound at
-        # call time. Either way, a session pinned to a base has its checks run
-        # on that base, the tenant's workspace base the engine's tools build.
+        # executor, apart from every agent's workspace. It is the platform's
+        # own: an instance made for each run. For a session of the cloud, it
+        # is the cloud's, on the provider and the transport infra chose. For
+        # a session inside its tenant's wall, a host of its pool makes it to
+        # the session's pinned isolation, and the exec relay reaches it; the
+        # exec relay is built after, so the edge is bound at call time. Either
+        # way, a session pinned to a base has its checks run on that base, the
+        # tenant's workspace base the engine's tools build. In `local`, the
+        # cloud's instance is made on this machine, so it is the executor's
+        # only where the workspace backend holds it apart: a container or a
+        # VM. With any other, the loud null refuses every run and names the
+        # backend, so no check of a delivered change runs as a process here.
         executor = options.executor
-        if executor is None and environment != LOCAL:
+        executor_options = options.executor_options or ExecutorOptions()
+        if executor is None and environment == LOCAL and executor_options.isolation not in APART:
+            executor = ExecutorAbsentImpl(
+                f"this process's workspace backend is {executor_options.isolation.value}, "
+                "which holds no instance apart from this machine, so no check runs here; "
+                "validation runs on the container or the vm backend"
+            )
+        if executor is None:
             hosts_storage = storage.get_hosts_storage()
             bases = AgentWorkspaceBases(
                 infra.get_buckets(),
@@ -1270,14 +1288,14 @@ class RootHooksPlatformImpl(RootHooksInterface):
                     lambda: self.managers.exec_relay,
                     lambda stage: TransportRelayImpl(lambda: self.managers.exec_relay, stage),
                 ),
-                options.executor_options,
+                executor_options,
                 bases=bases.archive,
             )
         self._evidence = EvidenceManagerImpl(
             storage.get_evidence_storage(),
             tenancy,
             self._outbox,
-            Executors(executor or ExecutorAbsentImpl(), self._product.executors),
+            Executors(executor, self._product.executors),
             self._products,
             self._session_policies,
             options.evidence_options or EvidenceOptions(),

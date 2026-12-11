@@ -196,12 +196,18 @@ PLACED = "pool"
 """What a record names as the host and the image of an instance a host of
 a pinned session's pool made: the pool's, which the executor does not
 choose. On a base, the image is the base's, which the executor asked for."""
+APART = frozenset({IsolationMode.CONTAINER, IsolationMode.VM})
+"""The isolation that holds an instance apart from the machine that makes
+it: a container of its own, or a VM. A directory on the machine is not
+apart, even under an account of its own, and neither is no workspace."""
 
 
 class ExecutorOptions(OmBase):
-    # The isolation each instance of the cloud's is made at: a container
-    # with no egress, as the cloud's executors are. One on a host of a pinned
-    # session's pool is made to the session's own isolation instead.
+    # The isolation each instance of the cloud's is made at, always with no
+    # egress: the process's workspace backend's, a container as the cloud's
+    # executors are. In `local`, the root wires this executor only at an
+    # isolation in `APART`. One on a host of a pinned session's pool is made
+    # to the session's own isolation instead.
     isolation: IsolationMode = IsolationMode.CONTAINER
     limits: ResourceLimits = ResourceLimits()
     # What the instance's image offers a check, as its declaration names it.

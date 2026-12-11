@@ -10,7 +10,9 @@ agent's workspace, with no agent at all, and write the execution record
 every run is.
 
 The executor port has a loud null and nothing else, so no delivery's
-checks run and the result gate confirms no success.
+checks run and the result gate confirms no success. A session then has
+no run to cite: a claim of failure needs runs, as a claim of success
+does, so it can end only inconclusive.
 
 ## Decision
 
@@ -30,12 +32,20 @@ crashes, runs past its time, or writes no run it can read is an errored
 run, so every trial counts. The instance and its command records are
 destroyed when the run ends, whatever ended it.
 
-Outside `local`, every root wires this executor in place of the loud
-null. `local` keeps the loud null unless its process hands one in.
+Every root wires this executor in place of the loud null, on its
+process's workspace backend, `local` included. In `local`, that backend
+is the developer's machine, so the root wires the executor only where
+the backend holds an instance apart from it: a container, or a VM. Each
+run's instance is made there with no egress, and a VM backend that
+cannot close a VM's egress refuses it, so its checks never run with
+any. On `none`, `host`, or `account`, `local` keeps the loud null, and
+its refusal names the backend: `host` and `account` run commands as
+processes of the machine, and a delivered change's checks never run
+there. A process may hand in an executor of its own instead.
 
 **A session pinned inside its tenant's wall runs its checks on a host of
-its pool.** They never run on the platform's machines, nor in the
-session's own workspace. The run asks the session's pool for a new
+its pool,** in `local` as anywhere. They never run on the platform's
+machines, nor on a local process's, nor in the session's own workspace. The run asks the session's pool for a new
 instance under its own id, as a prepare is asked, and the instance
 carries the session: its pool routes it, and its agent project is what
 the host's owner holds its work to. Its binding names the session. It is
@@ -93,6 +103,10 @@ crash is answered again, never run again.
 - An instance's commands and their output are sealed under a key of the
   instance's own, as a session's are under its key, and go with the exec
   relay's rows when the run ends.
+- A local stack on the `container` or `vm` backend validates as a
+  deployed one does, so its sessions end with a result the gate judged.
+  On `none`, `host`, or `account`, every validation is refused, naming
+  the backend, and a session there ends inconclusive.
 - A host still making the instance when its run gives up binds it after
   the run, and no run purges it: an empty instance, with no tree written
   in, stays on that host until its owner removes it.

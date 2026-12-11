@@ -6,6 +6,7 @@ platform beside them (`RunnerPlatform`). The container calls
 
 from uuid import UUID
 
+from acme.infra.agent_workspaces import IsolationMode
 from acme.infra.root import InfraInterface
 from acme.infra.transports import TransportInterface
 from acme.integrations.mcp.sdk import McpClientSdkImpl
@@ -204,7 +205,12 @@ def build_runner_platform(
             agent_knowledge=agent_knowledge.manager,
             agent_automations=lambda: agent_automations[0],
             executor=ports.executor,
-            executor_options=ExecutorOptions(image=settings.agent_workspace_image),
+            # The executor makes its instances on this process's workspace
+            # backend, whose name is the isolation it gives.
+            executor_options=ExecutorOptions(
+                isolation=IsolationMode(settings.agent_workspace_backend),
+                image=settings.agent_workspace_image,
+            ),
             work_product=ports.work_product,
             agent_session_projects=ports.agent_session_projects,
             workspace_agent_projects=ports.workspace_agent_projects,

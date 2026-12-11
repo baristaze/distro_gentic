@@ -11,7 +11,9 @@ head whose code changes the base's fixture while it runs has no verdict,
 and a check may write a new file beside that fixture. A session pinned to
 its agent project's workspace base has its checks run on that base, with no
 network, so what its setup installed is there for them, and so does a
-validation session of that session's work."""
+validation session of that session's work. The root a `local` process
+builds on the container backend validates the same way, in a container
+with no network, and the result gate judges a result that cites its runs."""
 
 import subprocess
 from collections.abc import AsyncIterator
@@ -35,6 +37,7 @@ from acme.infra.transports import TransportInterface
 from acme.infra.transports.broker import BrokerNullImpl
 from acme.infra.transports.container import TransportContainerImpl
 from acme.om.agent_root import AgentRootOptions
+from acme.om.agent_workspaces.impl.executor import ExecutorOptions
 from acme.om.agent_workspaces.impl.reader import RepositoryReaderGitImpl
 from acme.om.agent_workspaces.types.workspace import AgentSessionWorkspace
 from acme.om.agents.types.request import Start
@@ -173,14 +176,18 @@ async def storage(
 
 
 class Delivered:
-    """A deployed root over Postgres and the local Docker, a work product
-    session in an agent project whose policy runs `unit` from the base, and what
-    the session delivered."""
+    """A root over Postgres and the local Docker, deployed unless
+    `environment` names another, with the executor's options a process on
+    the container backend sets; a work product session in an agent project
+    whose policy runs `unit` from the base, and what the session
+    delivered."""
 
     agent_project_id: UUID
     """The agent project of the session `session` started."""
 
-    def __init__(self, storage: StoragePostgresImpl, tmp_path: Path) -> None:
+    def __init__(
+        self, storage: StoragePostgresImpl, tmp_path: Path, environment: str = "production"
+    ) -> None:
         self.storage = storage
         self.repository = Repository(tmp_path)
         self.infra = OnDocker(tmp_path)
@@ -192,11 +199,12 @@ class Delivered:
                 work_product=self.work,
                 workspace_agent_projects=OnDisk(self.repository),
                 workspace_reader=RepositoryReaderGitImpl(on_disk=True),
+                executor_options=ExecutorOptions(isolation=IsolationMode.CONTAINER),
             ),
             agent_root_options=AgentRootOptions(
                 agent_kinds=(DELIVERY,),
                 tool_catalog=stand_ins(*DELIVERY.tools),
-                environment="production",
+                environment=environment,
             ),
         )
 
@@ -287,6 +295,43 @@ async def test_a_deliverys_checks_run_in_a_fresh_container_and_the_gate_confirms
     instance = UUID(validation.executor.removeprefix("executor:"))
     assert record.executor == validation.executor and gone(instance)
 
+    verdict = await delivered.managers.agents.judge_result(
+        owner, agent_session_id, Result(claim=Claim.SUCCEEDED, evidence=(record.id,))
+    )
+    assert (verdict.accepted, verdict.verified) == (True, True), verdict.reason
+
+
+# In `local`, on the container backend: a session's validate runs its agent
+# project's check in a new container with no network, and a result that
+# cites those runs is judged by the result gate.
+
+OFFLINE = """\
+import os
+
+TOTAL = 3 if os.listdir("/sys/class/net") == ["lo"] else 0
+"""
+"""A cart that totals right only where no network but the loopback is up:
+in an instance with no egress."""
+
+
+async def test_in_local_checks_run_in_a_new_container_with_no_network_and_the_gate_judges_them(
+    storage: StoragePostgresImpl, tmp_path: Path
+) -> None:
+    delivered = Delivered(storage, tmp_path, environment="local")
+    owner, agent_session_id, head = await delivered.session({"src/cart.py": OFFLINE})
+    evidence = delivered.managers.evidence
+
+    await evidence.validate(owner, agent_session_id, RunPurpose.BASELINE)
+    (validation,) = await evidence.validate(owner, agent_session_id, RunPurpose.VALIDATION)
+
+    (record,) = await validated(evidence, owner, agent_session_id)
+    assert (record.version, record.outcome, record.isolation) == (
+        head,
+        RunOutcome.PASSED,
+        "container",
+    ), "the cart saw no network but the loopback, in a container"
+    instance = UUID(validation.executor.removeprefix("executor:"))
+    assert instance != agent_session_id and gone(instance), "a new container, gone after its run"
     verdict = await delivered.managers.agents.judge_result(
         owner, agent_session_id, Result(claim=Claim.SUCCEEDED, evidence=(record.id,))
     )
