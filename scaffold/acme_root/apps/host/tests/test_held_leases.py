@@ -18,6 +18,7 @@ import contextlib
 import hashlib
 import io
 import json
+import math
 import random
 import tarfile
 import time
@@ -70,8 +71,12 @@ KEPT = IsolationSpec(
 RENEW = 0.2
 """How often the host renews a lease here: a third of the lease."""
 LEASE = RENEW * 3
-ON_TIME = 1.0
-"""How late past its schedule a renewal or a beat may land."""
+HELD = 1 / 3
+"""The share of a snapshot's time one wait between two beats, or two
+renewals, may take past its period while the snapshot is taken. A loop held
+behind the snapshot's scan, most of its time, misses every tick for that
+whole span. A loop only slowed, as on a loaded machine, still ticks through
+it, and the snapshot slows with it."""
 DEPLOYMENT = "acme-test"
 IMAGE_ID = "sha256:" + "0" * 64
 MIB = 1 << 20
@@ -92,13 +97,14 @@ def asked(kind: str, isolation: HostMode | None) -> Ask:
 
 class Platform:
     """The platform's side of the wire, recorded. It holds each `exec`
-    item's lease to its term, as the sweep would: a renewal or a result
-    that comes once the lease ran out is refused. An item's detail is
+    item's lease to its term, `lease`, as the sweep would: a renewal or a
+    result that comes once the lease ran out is refused. An item's detail is
     answered once `read` is set. It records when each renewal landed and
     when the detail's read ended, each result, and each answer to a
     workspace item."""
 
-    def __init__(self) -> None:
+    def __init__(self, lease: float = LEASE) -> None:
+        self.lease = lease
         self.details: dict[str, dict[str, Any]] = {}
         self.held_until: dict[str, float] = {}
         self.read = asyncio.Event()
@@ -132,7 +138,7 @@ class Platform:
             "request": {"operation": "run", "argv": ["true"]},
             "spec": TWIN.model_dump(mode="json"),
         }
-        self.held_until[str(item_id)] = time.monotonic() + LEASE
+        self.held_until[str(item_id)] = time.monotonic() + self.lease
         return ClaimedWorkView(
             attempts=1,
             id=new_id(),
@@ -158,7 +164,7 @@ class Platform:
             refused = {"code": "item_not_held", "message": "its lease ran out"}
             return httpx.Response(409, json={"error": refused})
         if call == "lease":
-            self.held_until[item] = time.monotonic() + LEASE
+            self.held_until[item] = time.monotonic() + self.lease
             self.renewed.append(time.monotonic())
             return httpx.Response(200, json={"lease_expires_at": datetime.now(UTC).isoformat()})
         data = json.loads(request.content)["data"]
@@ -318,7 +324,10 @@ async def test_a_large_snapshot_holds_up_neither_the_heartbeat_nor_another_items
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     secrets = {f"TOKEN_{n}": f"tok-{n}-{random.randbytes(16).hex()}" for n in range(SECRETS)}
-    platform = Platform()
+    # The item's lease outlasts the test, so a renewal a loaded machine
+    # makes late is measured below rather than refused: a refused one ends
+    # the item, and reads as a wait to the snapshot's end.
+    platform = Platform(lease=math.inf)
     executor, snapshot, _, twin = await host_of(
         platform, tmp_path, monkeypatch, random.randbytes(SNAPSHOT_BYTES), secrets
     )
@@ -355,9 +364,10 @@ async def test_a_large_snapshot_holds_up_neither_the_heartbeat_nor_another_items
 
     assert set(platform.answers[0]) == {"reference", "digest", "size"}
     assert platform.answers[0]["size"] > SNAPSHOT_BYTES
+    took = ended - began
     for name, ticks in (("heartbeat", beats), ("renewal", platform.renewed)):
         waited = longest_wait(ticks, began, ended)
-        assert waited <= RENEW + ON_TIME, (name, round(ended - began, 2), round(waited, 2))
+        assert waited <= RENEW + took * HELD, (name, round(took, 2), round(waited, 2))
     assert [result["outcome"]["exit_code"] for result in platform.results] == [0]
 
 

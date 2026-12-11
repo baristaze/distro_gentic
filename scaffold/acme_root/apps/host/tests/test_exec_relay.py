@@ -644,10 +644,10 @@ async def test_a_relayed_writes_download_is_in_its_overhead_and_not_in_its_comma
     assert gained["command"] == pytest.approx(times["command"])
     # The overhead is the send to the read less the command alone, so it
     # holds the download. The runner's first read of its clock sets the
-    # write's deadline, a moment before its send.
-    sent_at, read_at = clock.reads[0], clock.reads[-1]
+    # write's deadline, its second is its send, and its last is its read.
+    _, sent_at, *_, read_at = clock.reads
     overhead = (read_at - sent_at).total_seconds() - times["command"]
-    assert gained["overhead"] == pytest.approx(overhead, abs=1e-3)
+    assert gained["overhead"] == pytest.approx(overhead)
     assert gained["overhead"] >= fetch
 
 
