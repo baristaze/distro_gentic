@@ -13,11 +13,13 @@ A product's own namespace keeps what the guideline's
 package, the storage roots, its tables, and this page, and none of their
 wiring. Its managers and its purges, each with the purge it runs before,
 are one `ProductNamespace` in `PRODUCT_NAMESPACES`
-(`src/acme/om/product_namespaces.py`). Nothing of it goes in `root.py`,
-`platform_root.py`, or the maintenance worker's `purges`, `across`, and
-container. Its routers and its service go beside the API, as the API's
-README says. Shape: `tests/contracts/product_namespace.py`; ADR 2064 has
-the reasons. -->
+(`src/acme/om/product_namespaces.py`). Every process's root builds its
+managers once, and a tool of the product's reaches them through the
+managers it is handed, `managers().products.of(<NAMESPACE>)`, at call
+time. Nothing of it goes in `root.py`, `platform_root.py`, or the
+maintenance worker's `purges`, `across`, and container. Its routers and
+its service go beside the API, as the API's README says. Shape:
+`tests/contracts/product_namespace.py`; ADR 2064 has the reasons. -->
 
 ## The org and the people in it
 

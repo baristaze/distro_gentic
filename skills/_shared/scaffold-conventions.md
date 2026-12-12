@@ -41,7 +41,10 @@ kind keeps none of the engine's (`distro-scaffold-agent-kind`, step 1).
 Its managers and its purges are one `ProductNamespace` in
 `PRODUCT_NAMESPACES`, in `om/src/<name>/om/product_namespaces.py`, and
 its routers and its service one `ProductApiNamespace` in `PRODUCT_API`,
-in `services/api/src/<name>/services/api/product_api.py`. Nothing of it
+in `services/api/src/<name>/services/api/product_api.py`. Every
+process's root builds its managers once, and the product's tools, its
+service, and its purges read those: a tool through
+`managers().products.of(<NAMESPACE>)`. Nothing of it
 goes in `om/src/<name>/om/root.py` or `platform_root.py`, the API's
 registry, services root, resolver, or container, or the maintenance
 worker's purges. The shape is `om/tests/contracts/product_namespace.py`

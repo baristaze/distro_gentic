@@ -171,11 +171,15 @@ module, as step 3 says; and, for a kind whose loop runs in the request,
    `with_shipped` builds the platform's. The shape to copy is the tool in
    `om/tests/contracts/product.py`, `ReadTitleImpl`, which
    `ledger_product`'s `tools` builds over the late-bound managers.
-   `tools` is handed the managers alone, and no integrations root
-   reaches `PRODUCT_KINDS.tools`. So a tool that calls an outside system
-   takes its client from the integrations the product builds at its
-   root: the closure that is `tools` holds the client and passes it to
-   the tool, as `ledger_product`'s `tools` passes `read`.
+   Through them a tool reaches the managers of each namespace the
+   product declares, `managers().products.of(<NAMESPACE>)`, which every
+   process's root builds once; a tool never builds them, as
+   `KeepParcelImpl` in `om/tests/contracts/product_namespace.py` reads
+   `parcels`. `tools` is handed the managers alone, and no integrations
+   root reaches `PRODUCT_KINDS.tools`. So a tool that calls an outside
+   system takes its client from the integrations the product builds at
+   its root: the closure that is `tools` holds the client and passes it
+   to the tool, as `ledger_product`'s `tools` passes `read`.
 2. A kind is versioned, and a session keeps the version it started on.
    A version's prompt is what the arguments or the conversation say the
    kind does and answers, written as Markdown in `prompts/v<N>.md`: one

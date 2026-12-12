@@ -62,8 +62,8 @@ lines in one trailing block each.
 managers and its purges, each with the purge it runs before, go beside
 its kinds in `acme.om.product_namespaces`. Its routers and its service
 factory go beside its API in `acme.services.api.product_api`. The two are
-apart because the object model never imports the API: the maintenance
-worker reads the first, and the API reads both. Its service is built over
+apart because the object model never imports the API: every process
+reads the first, and the API reads both. Its service is built over
 its managers, the platform's, and the live parts the API's container
 builds (`ProductLive`): the watch, and the streams of the product's own
 kinds, so a service that opens a live read or writes a kind of its own
@@ -71,6 +71,21 @@ needs no edit of the platform's. A router names its service with
 `product_service`. A namespace served and never declared is refused at
 boot, and so is a name the platform hosts. No wiring file names a
 product's namespace.
+
+**Each process's root builds a product's namespaces once.** Each
+process's half hands its root `PRODUCT_NAMESPACES`
+(`PlatformRootOptions.product_namespaces`). The root builds each
+namespace's managers right after the platform's, over the same storage
+and those managers, and answers them beside the platform's
+(`PlatformManagers.products`). A tool of the product's reaches them
+through the managers it is handed, at call time, as it reaches the
+platform's: `managers().products.of(<namespace>)`. So a builder that
+reads the platform's managers alone is unchanged, and a product's agent
+acts on the product's own rows in its tool call, with no parked job a
+person's client completes. The API's service and the maintenance
+worker's purges are bound to the same build, so a process holds one of
+each namespace's managers. Each manager takes the caller's context, so
+a tool reaches the rows of its session's tenant alone.
 
 **A toolset's tools live in a module of their own**, under
 `platform_agents/tools/`, and their tests beside them.
@@ -107,6 +122,10 @@ with the row's prefix.
 - A product declares its kinds, its namespaces, and their API in three
   files, and a base move of the product meets the platform's wiring only
   where the platform itself changed.
+- A product's tool, its service, and its purges read one build of its
+  namespace's managers in each process. A namespace's builder runs in
+  every process the product runs in, the session runner's included, so
+  it builds over the storage and the platform's managers alone.
 - A base move of the platform meets the engine's roots, registries, and
   containers only at the hooks, the platform's halves, and the rows
   above, and the engine's loop not at all.
