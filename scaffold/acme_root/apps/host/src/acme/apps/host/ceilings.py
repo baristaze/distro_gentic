@@ -1,7 +1,8 @@
 """The owner's ceilings: limits the host's owner sets in a file on the host
 and the platform cannot raise. The agent projects it serves, its minimum
 isolation, its egress, the paths it lets a result read, whether it
-accepts people's commands, how many items it runs at once, and the MCP
+accepts people's commands, whether it carries a viewer's request to the
+port a workspace's kind declares, how many items it runs at once, and the MCP
 servers it starts, each by the name a tenant's connector calls it. They
 are read from `ceilings.toml` at startup,
 held frozen, and changed by nothing the platform sends: no call answers
@@ -20,6 +21,7 @@ min_isolation = "container"                           # vm, container, or direct
 egress = ["github.com:443", "pypi.org:443"]           # or "open"
 readable = ["/srv/work"]
 people_commands = false
+serves_ports = false
 items_at_once = 4
 
 [mcp_servers.tracker]                                 # a server this host starts
@@ -95,6 +97,7 @@ class Ceilings:
     egress: frozenset[str] | None = frozenset()
     readable: tuple[str, ...] = ()
     people_commands: bool = False
+    serves_ports: bool = False
     items_at_once: int = 4
     mcp_servers: Mapping[str, HostServer] = field(default_factory=lambda: MappingProxyType({}))
 
@@ -133,6 +136,7 @@ def load(path: Path) -> Ceilings:
         "egress",
         "readable",
         "people_commands",
+        "serves_ports",
         "items_at_once",
         "mcp_servers",
     }
@@ -157,6 +161,9 @@ def load(path: Path) -> Ceilings:
     people = raw.get("people_commands", False)
     if not isinstance(people, bool):
         raise BadSetting("ceilings: people_commands is true or false")
+    serves_ports = raw.get("serves_ports", False)
+    if not isinstance(serves_ports, bool):
+        raise BadSetting("ceilings: serves_ports is true or false")
     at_once = raw.get("items_at_once", Ceilings.items_at_once)
     if isinstance(at_once, bool) or not isinstance(at_once, int):
         raise BadSetting("ceilings: items_at_once is a whole number")
@@ -168,6 +175,7 @@ def load(path: Path) -> Ceilings:
         egress=egress,
         readable=tuple(posixpath.normpath(path) for path in readable),
         people_commands=people,
+        serves_ports=serves_ports,
         items_at_once=at_once,
         mcp_servers=_servers(raw.get("mcp_servers", {})),
     )

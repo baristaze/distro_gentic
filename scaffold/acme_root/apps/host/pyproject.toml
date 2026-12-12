@@ -8,7 +8,11 @@ dependencies = [
     "acme-infra",
     # The MCP client, which starts a server the owner names for one call.
     "acme-integrations",
+    # A viewer's request to a workspace's port, framed by the host itself
+    # over the conduit it dials: HTTP/1.1, and a WebSocket's client side.
+    "h11>=0.16",
     "typer>=0.15",
+    "websockets>=15",
 ]
 
 [project.scripts]

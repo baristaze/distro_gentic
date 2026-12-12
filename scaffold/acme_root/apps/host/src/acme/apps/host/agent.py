@@ -5,8 +5,9 @@ claimant does, through the host's own calls. From then on it beats,
 rotates its credential at half its life, and claims: what it is handed is held to its owner's ceilings, and only then
 given to the executor, which runs it beside the others it runs, up to the
 number its owner's ceilings allow. Beside its claims it holds one long-lived control
-stream open, which wakes it to claim at once and stops an item it runs at
-once. Every connection is opened from here, outward.
+stream open, which wakes it to claim at once, stops an item it runs at
+once, and names a viewer's request to carry to a workspace's port
+(`ports.PortsInterface`). Every connection is opened from here, outward.
 
 What runs an item is the executor's (`ExecutorInterface`): the relay of a
 tool call into a workspace, its output, and its result
@@ -24,6 +25,7 @@ from uuid import UUID
 
 from acme.apps.host.ceilings import Ask, Ceilings, ask_of, refusals
 from acme.apps.host.config import Settings
+from acme.apps.host.ports import PortsInterface, PortsRelayImpl
 from acme.apps.host.probe import Probed, Probes, startup
 from acme.client.claimant.claimant import RETRY
 from acme.client.claimant.credential import Credential
@@ -171,12 +173,16 @@ class HostAgent:
         executor: ExecutorInterface | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         jitter: Callable[[], float] = random.random,
+        ports: PortsInterface | None = None,
     ) -> None:
         self._settings = settings
         self._ceilings = ceilings
         self._probes = probes
         self._client_for = client_for
         self._executor = executor or ExecutorPendingImpl()
+        # With no workspaces of its own to reach, each ask is answered with
+        # why it is not carried.
+        self.ports = ports or PortsRelayImpl(self.client, {}, serves=ceilings.serves_ports)
         self._now = now
         self._retries = Retries(RETRY, draw=jitter)
         self._probed: Probed | None = None
@@ -270,9 +276,11 @@ class HostAgent:
 
     async def listen(self, heard: Callable[[], None] = lambda: None) -> None:
         """The control stream, held open from here until the platform ends
-        it with the credential it was opened with: a wake sets `woken`, and
-        a stop ends the item it names at once. The last message seen is
-        where the next stream starts. `heard` is called on each message."""
+        it with the credential it was opened with: a wake sets `woken`, a
+        relay starts carrying the viewer's request it names, beside the
+        rest, and a stop ends the item it names at once. The last message
+        seen is where the next stream starts. `heard` is called on each
+        message."""
         async with self.client() as client:
             async for message in client.control_stream(self._seen):
                 heard()
@@ -280,6 +288,9 @@ class HostAgent:
                     self._seen = message.id
                 if message.kind is ControlKind.wake:
                     self.woken.set()
+                elif message.kind is ControlKind.relay:
+                    if message.relay is not None:
+                        self.ports.carry(message.relay)
                 elif message.item_id is not None and self._executor.stop(
                     message.item_id, message.kind.value
                 ):
