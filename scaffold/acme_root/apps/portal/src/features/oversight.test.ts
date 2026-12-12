@@ -19,7 +19,7 @@ const EVENTS: Record<"a" | "b", change_events.ChangeEventView[]> = {
   b: [{ seq: 1, kind: "agent_knowledge.entry.created", target_id: "kb", produced_at: at, actor_id: PEOPLE.b.id }],
 };
 const usage = (org: "a" | "b", spent: number): spend_budgets.BudgetUsageView => ({
-  budget: { id: `b${org}`, scope_kind: "person", scope_key: PEOPLE[org].id, window_kind: "day", window_seconds: null, cost_micros: 10_000_000, tokens: null, version: 1 },
+  budget: { id: `b${org}`, scope_kind: "person", scope_key: PEOPLE[org].id, agent_kind: null, window_kind: "day", window_seconds: null, cost_micros: 10_000_000, tokens: null, version: 1 },
   window_start: at,
   spent_cost_micros: spent,
   held_cost_micros: 0,

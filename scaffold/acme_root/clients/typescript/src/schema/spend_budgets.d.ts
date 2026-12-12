@@ -123,9 +123,15 @@ export interface components {
         /**
          * BudgetView
          * @description A budget: its scope, its window, its amount, and the version a change
-         *     of the amount names in `If-Match`.
+         *     of the amount names in `If-Match`. A budget on an agent kind's sessions
+         *     names the kind in `agent_kind`, and every other budget names none.
          */
         BudgetView: {
+            /**
+             * Agent Kind
+             * @description The agent kind's name, for a budget on one kind's sessions.
+             */
+            readonly agent_kind: string | null;
             /** Cost Micros */
             cost_micros: number | null;
             /**
@@ -149,9 +155,14 @@ export interface components {
          * @description A budget over a scope and a window, in reference cost (millionths),
          *     native tokens, or both. A person's and an agent project's scope is keyed by its
          *     id; a tenant's is the tenant itself, so its key is left out or names the
-         *     tenant. A span window has a length in seconds, and no other window has.
+         *     tenant. An agent kind's scope names the kind by its name in `agent_kind`
+         *     and no key: the budget binds that kind's sessions in the caller's tenant
+         *     alone (ADR 2081). A span window has a length in seconds, and no other
+         *     window has.
          */
         CreateBudgetRequest: {
+            /** Agent Kind */
+            agent_kind?: string | null;
             /** Cost Micros */
             cost_micros?: number | null;
             /** Scope Key */
@@ -170,7 +181,7 @@ export interface components {
          *     are its own bounds, and no call is charged to a team.
          * @enum {string}
          */
-        SettableScope: "person" | "agent_project" | "tenant";
+        SettableScope: "person" | "agent_project" | "agent_kind" | "tenant";
         /**
          * SpendBudgetScopeKind
          * @enum {string}
