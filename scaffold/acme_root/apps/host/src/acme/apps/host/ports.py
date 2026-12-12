@@ -14,7 +14,14 @@ with it. A WebSocket lasts until a side closes it or its ask's end comes,
 whichever is first. Every relay ends by its ask's end, and the host
 carries at most `RELAYS_AT_ONCE` at a time; the rest wait for a slot. An
 ask the host has carried is never carried again, whichever stream told it
-of it."""
+of it.
+
+Each of the two calls carries a keepalive while it carries nothing else,
+at the spacing the ask names, and the host discards the fetch's: a quiet
+socket keeps both open past every idle timeout on their way. An answer
+call that ends before its relay does ends the relay, and the connection
+to the port with it, so nothing the port sends waits for a call that is
+gone."""
 
 import asyncio
 import contextlib
@@ -219,21 +226,25 @@ class Incoming:
         self._ready: list[tuple[FrameKind, bytes]] = []
 
     async def next(self) -> tuple[FrameKind, bytes]:
-        """The next frame; `RelayBroken` when the fetch ends without it."""
+        """The next frame, every keepalive skipped; `RelayBroken` when the
+        fetch ends without it."""
         while not self._ready:
             try:
                 chunk = await anext(self._chunks)
             except StopAsyncIteration:
                 raise RelayBroken("the request ended before its end") from None
-            self._ready.extend(self._frames.feed(chunk))
+            found = self._frames.feed(chunk)
+            self._ready.extend(each for each in found if each[0] is not FrameKind.PING)
         return self._ready.pop(0)
 
 
 class Answer:
-    """The frames of the workspace's answer, sent on as they are put."""
+    """The frames of the workspace's answer, sent on as they are put, and a
+    keepalive each `keepalive` seconds none is."""
 
-    def __init__(self) -> None:
+    def __init__(self, keepalive: float) -> None:
         self._queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+        self._keepalive = keepalive
         self.ended = False
 
     async def put(self, data: bytes) -> None:
@@ -250,7 +261,14 @@ class Answer:
         await self._queue.put(None)
 
     async def frames(self) -> AsyncIterator[bytes]:
-        while (data := await self._queue.get()) is not None:
+        while True:
+            try:
+                data = await asyncio.wait_for(self._queue.get(), self._keepalive)
+            except TimeoutError:
+                yield frame(FrameKind.PING)
+                continue
+            if data is None:
+                return
             yield data
 
 
@@ -302,25 +320,42 @@ class PortsRelayImpl(PortsInterface):
             log.exception("relay %s to session %s failed", ask.relay_id, ask.agent_session_id)
 
     async def _relay(self, ask: RelayAskView) -> None:
-        answer = Answer()
+        answer = Answer(ask.keepalive_seconds)
         async with self._client() as client:
             sending = asyncio.ensure_future(client.answer_relay(ask.relay_id, answer.frames()))
+            serving = asyncio.ensure_future(self._serve(ask, client, answer))
             try:
-                if not self._serves:
-                    raise Unserved("this host's owner lets it serve no port")
-                incoming = Incoming(client.relay_request(ask.relay_id))
+                await asyncio.wait((sending, serving), return_when=asyncio.FIRST_COMPLETED)
+                if serving.done():
+                    serving.result()
+            finally:
+                if not serving.done():
+                    # The answer call ended first, as when it broke: what the
+                    # port sends would reach no one, so the relay ends here,
+                    # and its connection to the port with it.
+                    serving.cancel()
+                    await asyncio.gather(serving, return_exceptions=True)
+                await answer.end()
+                await sending
+
+    async def _serve(self, ask: RelayAskView, client: ApiClient, answer: Answer) -> None:
+        """Carries the request to the port and its answer back, ending the
+        answer with why it could not."""
+        try:
+            if not self._serves:
+                raise Unserved("this host's owner lets it serve no port")
+            # The fetch closes with the relay, however it ends.
+            async with contextlib.aclosing(client.relay_request(ask.relay_id)) as fetched:
+                incoming = Incoming(fetched)
                 if ask.mode is RelayMode.websocket:
                     await self._websocket(ask, incoming, answer)
                 else:
                     await self._http(ask, incoming, answer)
-            except (Unserved, RelayBroken) as failed:
-                await answer.end(Closed(code=1011, reason=_reason(str(failed))))
-            except Exception:
-                await answer.end(Closed(code=1011, reason="the host failed to carry the request"))
-                raise
-            finally:
-                await answer.end()
-                await sending
+        except (Unserved, RelayBroken) as failed:
+            await answer.end(Closed(code=1011, reason=_reason(str(failed))))
+        except Exception:
+            await answer.end(Closed(code=1011, reason="the host failed to carry the request"))
+            raise
 
     async def _workspace(self, ask: RelayAskView) -> tuple[IsolationMode, str]:
         """Where the session's workspace is, among the instances this host

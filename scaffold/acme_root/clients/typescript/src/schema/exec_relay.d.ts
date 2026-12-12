@@ -468,7 +468,9 @@ export interface components {
          * @description A viewer's request the host is asked to carry to the port of a
          *     workspace it holds: it fetches the request at
          *     `GET /v1/hosts/me/relays/{relay_id}` and answers at
-         *     `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`.
+         *     `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`. Its answer
+         *     carries a keepalive each `keepalive_seconds` it carries nothing else,
+         *     as the fetch does, so no idle timeout on the way closes a quiet relay.
          */
         RelayAskView: {
             /**
@@ -481,6 +483,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Keepalive Seconds */
+            keepalive_seconds: number;
             mode: components["schemas"]["RelayMode"];
             /** Port */
             port: number;

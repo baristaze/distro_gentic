@@ -60,6 +60,7 @@ class Workspace:
 
     def __init__(self) -> None:
         self.seen: list[dict[str, Any]] = []
+        self.sockets_ended = 0
         self.app = Starlette(
             routes=[
                 WebSocketRoute("/live", self._live),
@@ -90,6 +91,8 @@ class Workspace:
                     await socket.send_bytes(b"heard " + message["bytes"])
         except WebSocketDisconnect:
             return
+        finally:
+            self.sockets_ended += 1
 
 
 @pytest.fixture
@@ -251,6 +254,10 @@ class Viewer:
             raise TimeoutError("the app sent nothing")
         return message.result()
 
+    async def heard(self) -> Message:
+        """The app's next message, unasked."""
+        return await self._next()
+
     async def say(self, text: str | None = None, data: bytes | None = None) -> Message:
         message: Message = {"type": "websocket.receive"}
         message["text" if text is not None else "bytes"] = text if text is not None else data
@@ -261,6 +268,70 @@ class Viewer:
         await self._in.put({"type": "websocket.disconnect", "code": 1000})
         assert self._task is not None
         await asyncio.wait_for(self._task, 10)
+
+
+class Balancer(httpx.AsyncBaseTransport):
+    """What stands between a host and the API in a deployment: it closes a
+    relay's call that carries no byte for `idle` seconds, as a load
+    balancer closes a connection idle past its timeout, and closes the
+    calls a case names when it says so."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport, idle: float | None = None) -> None:
+        self._inner = inner
+        self._idle = idle
+        self._cut: dict[str, asyncio.Event] = {"fetch": asyncio.Event(), "answer": asyncio.Event()}
+        self.closed: list[str] = []
+
+    def cut(self, call: str) -> None:
+        self._cut[call].set()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if "/hosts/me/relays/" not in request.url.path:
+            return await self._inner.handle_async_request(request)
+        if request.method == "POST":
+            request.stream = _Watched(self, "answer", request.stream)  # type: ignore[arg-type]
+        response = await self._inner.handle_async_request(request)
+        if request.method == "GET":
+            response.stream = _Watched(self, "fetch", response.stream)  # type: ignore[arg-type]
+        return response
+
+    async def watched(self, call: str, chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+        while True:
+            chunk = asyncio.ensure_future(_next_of(chunks))
+            cut = asyncio.ensure_future(self._cut[call].wait())
+            done, _ = await asyncio.wait(
+                {chunk, cut}, timeout=self._idle, return_when=asyncio.FIRST_COMPLETED
+            )
+            cut.cancel()
+            if chunk not in done:
+                chunk.cancel()
+                self.closed.append(f"{call}: {'cut' if done else 'idle'}")
+                raise httpx.ReadError(f"the balancer closed the relay's {call}")
+            data = chunk.result()
+            if data is None:
+                return
+            yield data
+
+
+async def _next_of(chunks: AsyncIterator[bytes]) -> bytes | None:
+    try:
+        return await anext(chunks)
+    except StopAsyncIteration:
+        return None
+
+
+class _Watched(httpx.AsyncByteStream):
+    def __init__(self, balancer: Balancer, call: str, inner: Any) -> None:
+        self._balancer = balancer
+        self._call = call
+        self._inner = inner
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for data in self._balancer.watched(self._call, aiter(self._inner)):
+            yield data
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
 
 
 class Listened:
@@ -439,4 +510,73 @@ async def test_a_host_whose_owner_serves_no_port_answers_so_and_dials_nothing(
     assert "lets it serve no port" in page.text
     await host.ports.idle()
     assert dialed == [] and workspace.seen == [], "nothing reaches the workspace"
+    listening.cancel()
+
+
+async def a_relayed_socket(
+    api: Stack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, balancer: Balancer
+) -> tuple[HostAgent, Viewer, asyncio.Future[None]]:
+    """A member's socket to the port, open through a host whose calls cross
+    `balancer`, at a keepalive spacing well within its idle timeout, as in
+    a deployment."""
+    owner = api.owner
+    host, provider, pool_id = await a_host(api, tmp_path)
+    mine = await a_session(api, owner)
+    await held_on(api, host, provider, pool_id, owner, mine)
+    relays = api.container.services.get_exec_relay_service()
+    monkeypatch.setattr(relays, "_poll", timedelta(seconds=0.1))
+    monkeypatch.setattr(api, "transport", balancer)
+    listening = asyncio.ensure_future(host.listen())
+    handle = (await api.container.services.get_watch_service().open_port(owner, mine)).handle
+    socket_ = Viewer(api.app, mine, f"{PORT_HANDLE}={handle}")
+    opened = await socket_.open()
+    assert opened["type"] == "websocket.accept", opened
+    assert (await socket_.say("before"))["text"] == "heard before"
+    return host, socket_, listening
+
+
+async def test_a_quiet_relay_carries_its_next_message_both_ways_past_an_idle_timeout(
+    api: Stack,
+    tmp_path: Path,
+    served: tuple[Workspace, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A balancer that closes a call idle for half a second closes neither of
+    the host's calls while the socket is quiet three times as long: each
+    carries a keepalive the other side discards."""
+    balancer = Balancer(api.transport, idle=0.5)
+    host, socket_, listening = await a_relayed_socket(api, tmp_path, monkeypatch, balancer)
+
+    await asyncio.sleep(1.5)
+    assert (await socket_.say("after"))["text"] == "heard after"
+    assert (await socket_.say(data=b"\x02"))["bytes"] == b"heard \x02"
+    assert balancer.closed == []
+    await socket_.close()
+    await asyncio.wait_for(host.ports.idle(), 5)
+    listening.cancel()
+
+
+async def test_an_answer_call_that_breaks_ends_its_relay_and_closes_the_viewers_socket(
+    api: Stack,
+    tmp_path: Path,
+    served: tuple[Workspace, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing the port sends waits for a call that is gone: the host ends the
+    relay at once, not at its handle's end, and closes its connection to the
+    port; the viewer's socket closes, so its page opens the next."""
+    workspace, _ = served
+    balancer = Balancer(api.transport)
+    host, socket_, listening = await a_relayed_socket(api, tmp_path, monkeypatch, balancer)
+
+    balancer.cut("answer")
+    closed = await socket_.heard()
+    assert (closed["type"], closed["code"]) == ("websocket.close", 1011), closed
+    await asyncio.wait_for(host.ports.idle(), 5)
+    for _ in range(500):
+        if workspace.sockets_ended:
+            break
+        await asyncio.sleep(0.01)
+    assert workspace.sockets_ended == 1, "the host closed its connection to the port"
+    assert balancer.closed == ["answer: cut"]
     listening.cancel()

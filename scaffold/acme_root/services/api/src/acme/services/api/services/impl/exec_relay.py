@@ -86,7 +86,10 @@ def crossing_of(body: CrossingBody) -> Crossing:
 
 class ExecRelayServiceImpl(ExecRelayServiceInterface):
     """`poll` is how long the control stream waits for a wake before it
-    reads the host's control messages again and pings. `spacing` is the
+    reads the host's control messages again and pings, and how long either
+    of a relay's two calls carries nothing before it carries a keepalive:
+    well within the load balancer's idle timeout
+    (`deployment/realtime-timeouts.json`). `spacing` is the
     least time between two of its reads, however many wakes come: the wakes
     within it are answered by one read."""
 
@@ -111,6 +114,10 @@ class ExecRelayServiceImpl(ExecRelayServiceInterface):
         self._sleep = sleep
         self._jitter = jitter
 
+    @property
+    def keepalive(self) -> timedelta:
+        return self._poll
+
     async def _asks(self, host: HostIdentity, told: set[UUID]) -> list[RelayAskView]:
         """The viewer's requests asked of the host that this stream has not
         told it of yet; the host carries each once, whichever stream told
@@ -129,6 +136,7 @@ class ExecRelayServiceImpl(ExecRelayServiceInterface):
                     port=ask.port,
                     mode=RelayMode(ask.mode.value),
                     expires_at=ask.expires_at,
+                    keepalive_seconds=self._poll.total_seconds(),
                 )
             )
         return fresh

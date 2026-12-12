@@ -54,7 +54,11 @@ passes the request to that one port of that one workspace: at its
 loopback for a VM of the cloud pool or a directory, and through a
 bridge `docker exec` runs inside a container, which may have no network
 the host reaches. HTTP is one exchange on a connection of its own; a
-WebSocket lasts until a side closes it or its handle lapses. The frames
+WebSocket lasts until a side closes it or its handle lapses. Each call
+carries a keepalive frame at the control stream's ping spacing while it
+carries nothing else, well within the load balancer's idle timeout, and
+the other side drops it. An answer call that breaks ends the relay on
+the host, and closes the viewer's side at the gateway. The frames
 cross between the gateway's processes on the shared cache, so any
 process serves either end. A host carries a port only when its owner's
 ceilings say `serves_ports`; a VM of the cloud pool, the session's own

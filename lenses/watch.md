@@ -197,8 +197,10 @@ handle passed on to the workspace; a request whose handle is missing,
 lapsed, another session's, or for another port, carried to a host; a
 host that listens, publishes the port, or passes a request to another
 port, another workspace, or its own network; a host that serves a port
-its owner's ceilings do not allow; a hold with no ceiling, or one an
-archived or cancelled session keeps; a relay that widens the
+its owner's ceilings do not allow; a host's call for a relay that can
+carry nothing for longer than the deployment's idle timeout, or a relay
+that runs on after its answer's call broke; a hold with no ceiling, or
+one an archived or cancelled session keeps; a relay that widens the
 workspace's egress.
 
 **Severity.** high

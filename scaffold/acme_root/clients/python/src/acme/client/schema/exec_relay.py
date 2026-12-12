@@ -296,11 +296,14 @@ class RelayAskView(BaseModel):
     A viewer's request the host is asked to carry to the port of a
     workspace it holds: it fetches the request at
     `GET /v1/hosts/me/relays/{relay_id}` and answers at
-    `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`.
+    `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`. Its answer
+    carries a keepalive each `keepalive_seconds` it carries nothing else,
+    as the fetch does, so no idle timeout on the way closes a quiet relay.
     """
 
     agent_session_id: Annotated[UUID, Field(title='Agent Session Id')]
     expires_at: Annotated[AwareDatetime, Field(title='Expires At')]
+    keepalive_seconds: Annotated[float, Field(gt=0.0, title='Keepalive Seconds')]
     mode: RelayMode
     port: Annotated[int, Field(title='Port')]
     relay_id: Annotated[UUID, Field(title='Relay Id')]

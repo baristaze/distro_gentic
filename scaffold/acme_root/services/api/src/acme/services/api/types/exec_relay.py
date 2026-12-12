@@ -228,13 +228,16 @@ class RelayAskView(View):
     """A viewer's request the host is asked to carry to the port of a
     workspace it holds: it fetches the request at
     `GET /v1/hosts/me/relays/{relay_id}` and answers at
-    `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`."""
+    `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`. Its answer
+    carries a keepalive each `keepalive_seconds` it carries nothing else,
+    as the fetch does, so no idle timeout on the way closes a quiet relay."""
 
     relay_id: UUID
     agent_session_id: UUID
     port: int
     mode: RelayMode
     expires_at: datetime
+    keepalive_seconds: float = Field(gt=0)
 
 
 class ControlView(View):

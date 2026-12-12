@@ -8,7 +8,11 @@ answer is the same. A relayed WebSocket is its head, then its messages
 each way, and a close from either side; the host's answer to its head says
 whether the workspace's server took it. A head is JSON; every other frame
 is bytes. A frame of a kind no side knows, or past its bound, breaks the
-relay, never a reader."""
+relay, never a reader.
+
+Each of the host's two calls carries a keepalive while it carries nothing
+else, which the side it reaches discards: a quiet relay is never closed by
+an idle timeout on its way."""
 
 import json
 import struct
@@ -24,6 +28,7 @@ class FrameKind(bytes, Enum):
     TEXT = b"T"  # a WebSocket's text message
     BINARY = b"Y"  # a WebSocket's binary message
     CLOSE = b"C"  # a WebSocket closed, or a relay broke, as JSON
+    PING = b"P"  # a keepalive on a host's call, which the side it reaches discards
 
 
 MAX_FRAME = 1024 * 1024

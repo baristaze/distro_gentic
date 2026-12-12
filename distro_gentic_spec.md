@@ -819,7 +819,10 @@ by a kind that runs in no workspace.
   its owner's ceilings let it serve a port at all. HTTP passes,
   and so does a WebSocket, which a dev server's live reload uses. A
   connection lasts no longer than the handle that opened it; the viewer
-  opens the next with a new one.
+  opens the next with a new one. Each of the host's connections carries
+  a keepalive while the request is quiet, so no idle timeout on the way
+  closes it, and one that breaks ends the request at once: the viewer's
+  socket closes, and its page opens the next.
 - **Egress is unchanged.** The relay carries a viewer's request in and
   its answer out, and opens nothing for the workspace. What the
   workspace's commands reach is still its allowlist

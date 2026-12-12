@@ -8,7 +8,7 @@ host decides what a lost answer means for the item it holds."""
 
 import base64
 import hashlib
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from typing import Any, Literal
 from uuid import UUID
 
@@ -27,9 +27,10 @@ CONTROL_IDLE_SECONDS = 60.0
 """How long a host's control stream waits for a line before it is taken for
 lost and opened again: the platform pings well within it."""
 
-RELAY_IDLE_SECONDS = 15 * 60.0
-"""How long a relay's fetch or answer waits on a frame: past the longest a
-handle lasts, so a quiet WebSocket ends with its handle, never before."""
+RELAY_IDLE_SECONDS = CONTROL_IDLE_SECONDS
+"""How long a relay's fetch waits on a frame before it is taken for lost:
+the platform sends a keepalive well within it, however quiet the
+request."""
 
 
 def _declared(kind: CrossingKind, data: bytes) -> dict[str, Any]:
@@ -105,7 +106,7 @@ class ExecRelayCalls(Transport):
         async for line in self.lines(path, params=params, idle_seconds=CONTROL_IDLE_SECONDS):
             yield ControlView.model_validate_json(line)
 
-    async def relay_request(self, relay_id: UUID) -> AsyncIterator[bytes]:
+    async def relay_request(self, relay_id: UUID) -> AsyncGenerator[bytes]:
         """The frames of a viewer's request the host is asked to carry to a
         workspace's port, as they land: fetched from here, outward."""
         path = f"/v1/hosts/me/relays/{relay_id}"

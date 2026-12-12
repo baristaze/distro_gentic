@@ -142,14 +142,15 @@ export interface paths {
         /**
          * Fetch Relay
          * @description The viewer's request's frames, as they land: an HTTP request's head,
-         *     body, and end; a WebSocket's head, then its messages, until a close.
+         *     body, and end; a WebSocket's head, then its messages, until a close. A
+         *     keepalive goes between them whenever none lands for the spacing.
          */
         get: operations["fetch_relay"];
         put?: never;
         /**
          * Answer Relay
          * @description The workspace's answer, in frames, as the host reads them from the
-         *     port: sent on to the viewer as each lands.
+         *     port: sent on to the viewer as each lands, every keepalive dropped.
          */
         post: operations["answer_relay"];
         delete?: never;

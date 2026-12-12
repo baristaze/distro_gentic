@@ -1139,7 +1139,7 @@
     },
     "/v1/hosts/me/relays/{relay_id}": {
       "get": {
-        "description": "The viewer's request's frames, as they land: an HTTP request's head,\nbody, and end; a WebSocket's head, then its messages, until a close.",
+        "description": "The viewer's request's frames, as they land: an HTTP request's head,\nbody, and end; a WebSocket's head, then its messages, until a close. A\nkeepalive goes between them whenever none lands for the spacing.",
         "operationId": "fetch_relay",
         "parameters": [
           {
@@ -1225,7 +1225,7 @@
         ]
       },
       "post": {
-        "description": "The workspace's answer, in frames, as the host reads them from the\nport: sent on to the viewer as each lands.",
+        "description": "The workspace's answer, in frames, as the host reads them from the\nport: sent on to the viewer as each lands, every keepalive dropped.",
         "operationId": "answer_relay",
         "parameters": [
           {

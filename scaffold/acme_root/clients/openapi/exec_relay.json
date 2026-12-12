@@ -498,7 +498,7 @@
         "type": "object"
       },
       "RelayAskView": {
-        "description": "A viewer's request the host is asked to carry to the port of a\nworkspace it holds: it fetches the request at\n`GET /v1/hosts/me/relays/{relay_id}` and answers at\n`POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`.",
+        "description": "A viewer's request the host is asked to carry to the port of a\nworkspace it holds: it fetches the request at\n`GET /v1/hosts/me/relays/{relay_id}` and answers at\n`POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`. Its answer\ncarries a keepalive each `keepalive_seconds` it carries nothing else,\nas the fetch does, so no idle timeout on the way closes a quiet relay.",
         "properties": {
           "agent_session_id": {
             "format": "uuid",
@@ -509,6 +509,11 @@
             "format": "date-time",
             "title": "Expires At",
             "type": "string"
+          },
+          "keepalive_seconds": {
+            "exclusiveMinimum": 0.0,
+            "title": "Keepalive Seconds",
+            "type": "number"
           },
           "mode": {
             "$ref": "#/components/schemas/RelayMode"
@@ -528,7 +533,8 @@
           "agent_session_id",
           "port",
           "mode",
-          "expires_at"
+          "expires_at",
+          "keepalive_seconds"
         ],
         "title": "RelayAskView",
         "type": "object"

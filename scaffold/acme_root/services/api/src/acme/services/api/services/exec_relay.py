@@ -3,6 +3,7 @@ holds, and its control stream, in views."""
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -88,4 +89,12 @@ class ExecRelayServiceInterface(ABC):
         or when the credential it opened with ends; the host opens the next
         with the credential it holds then, so a rotated or a revoked one is
         met at that open, never inside a stream."""
+        ...
+
+    @property
+    @abstractmethod
+    def keepalive(self) -> timedelta:
+        """How long a call a host holds open carries nothing before it
+        carries a keepalive: the control stream's ping, and each of a
+        relay's two calls, well within the deployment's idle timeout."""
         ...
