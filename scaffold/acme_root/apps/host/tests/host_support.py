@@ -218,6 +218,8 @@ class Stack:
     store: httpx.AsyncBaseTransport | None = None
     # The address the owner signs in with.
     email: str = ""
+    # The app itself, for a case that drives a WebSocket into it.
+    app: FastAPI | None = None
 
     def client(self, token: str | None) -> ApiClient:
         return ApiClient(
@@ -298,7 +300,14 @@ async def stack(
             if isinstance(buckets, BucketsLocalImpl)
             else None
         )
-        yield Stack(container=container, transport=transport, owner=owner, store=store, email=email)
+        yield Stack(
+            container=container,
+            transport=transport,
+            owner=owner,
+            store=store,
+            email=email,
+            app=app,
+        )
 
 
 def postgres() -> StoragePostgresImpl:

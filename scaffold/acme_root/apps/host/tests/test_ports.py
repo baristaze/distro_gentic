@@ -1,0 +1,403 @@
+"""A viewer's request to the port a session's kind declares, through the
+whole API in process and a host of the session's pool, to a server in the
+session's workspace. A request with no handle, a lapsed one, another
+session's or another tenant's, or one for a port the kind does not declare
+is refused at the gateway, and nothing of it reaches the host. A live
+handle reaches the port, HTTP and WebSocket both, and the handle never
+reaches the workspace. The host carries it over the calls it opens, and
+opens no listening socket for it."""
+
+import asyncio
+import socket
+from collections.abc import AsyncIterator, Callable
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+import uvicorn
+from api_support import seed_request, sign_in_as
+from fastapi import FastAPI
+from host_support import Stack, stack, started_host
+from runner_support import TOOLS, assistant
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocket, WebSocketDisconnect
+
+from acme.apps.host.agent import HostAgent
+from acme.apps.host.ceilings import Ceilings
+from acme.client.types.exec_relay import RelayAskView
+from acme.client.types.hosts import IsolationMode
+from acme.infra.agent_workspaces import IsolationMode as ProviderMode
+from acme.infra.agent_workspaces.host import AgentWorkspaceHostImpl
+from acme.infra.secrets.local import SecretsLocalImpl
+from acme.infra.transports.broker import BrokerNullImpl
+from acme.infra.transports.local import TransportLocalImpl
+from acme.om.base import utcnow
+from acme.om.context import TenantContext
+from acme.om.platform_root import PlatformPorts, ProductKinds
+from acme.om.watch.rules import PORT_HANDLE, signed
+from acme.om.watch.types.port import PortGrant
+
+from contracts.agent_session_storage import make_agent_session
+
+KEY = "a-live-read-key-for-tests-only-32+"
+ORIGIN = "http://ports.test"
+KIND = assistant()
+SILENT = assistant().model_copy(update={"name": "silent"})
+
+
+class Workspace:
+    """A server the session's agent runs in its workspace: a page that says
+    what it was asked, and a socket that says back what it hears. It keeps
+    what each request carried, and sets a cookie of the handle's name, as a
+    server that knows of the handle might."""
+
+    def __init__(self) -> None:
+        self.seen: list[dict[str, Any]] = []
+        self.app = Starlette(
+            routes=[
+                WebSocketRoute("/live", self._live),
+                Route("/{path:path}", self._page, methods=["GET", "POST"]),
+            ]
+        )
+
+    async def _page(self, request: Request) -> PlainTextResponse:
+        body = (await request.body()).decode()
+        self.seen.append({"query": request.url.query, "headers": dict(request.headers)})
+        answer = PlainTextResponse(f"{request.method} {request.url.path} {body}".strip())
+        answer.set_cookie("theme", "dark")
+        answer.set_cookie(PORT_HANDLE, "planted")
+        return answer
+
+    async def _live(self, socket: WebSocket) -> None:
+        self.seen.append({"query": socket.url.query, "headers": dict(socket.headers)})
+        offered = socket.scope.get("subprotocols") or []
+        await socket.accept(subprotocol=offered[0] if offered else None)
+        try:
+            while True:
+                message = await socket.receive()
+                if message["type"] == "websocket.disconnect":
+                    return
+                if message.get("text") is not None:
+                    await socket.send_text(f"heard {message['text']}")
+                else:
+                    await socket.send_bytes(b"heard " + message["bytes"])
+        except WebSocketDisconnect:
+            return
+
+
+@pytest.fixture
+async def served() -> AsyncIterator[tuple[Workspace, int]]:
+    """The workspace's server, on a port of the host's loopback."""
+    workspace = Workspace()
+    bound = socket.socket()
+    bound.bind(("127.0.0.1", 0))
+    port = bound.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(workspace.app, lifespan="off", log_level="warning"))
+    serving = asyncio.ensure_future(server.serve(sockets=[bound]))
+    for _ in range(1000):
+        if server.started:
+            break
+        await asyncio.sleep(0.01)
+    yield workspace, port
+    server.should_exit = True
+    await serving
+
+
+@pytest.fixture
+async def api(tmp_path: Path, served: tuple[Workspace, int]) -> AsyncIterator[Stack]:
+    _, port = served
+    kinds = ProductKinds(
+        agents=(KIND, SILENT), tools=lambda _managers: TOOLS, ports={KIND.name: port}
+    )
+    async with stack(
+        tmp_path / "api",
+        ports=PlatformPorts(kinds=kinds),
+        live_read_key=KEY,
+        port_origin=ORIGIN,
+    ) as running:
+        yield running
+
+
+async def a_session(api: Stack, owner: TenantContext, kind: str = KIND.name) -> UUID:
+    session = await api.container.managers.agent_sessions.create_agent_session(
+        owner, make_agent_session().model_copy(update={"kind": kind, "tools": ()})
+    )
+    return session.id
+
+
+async def a_host(api: Stack, tmp_path: Path) -> tuple[HostAgent, AgentWorkspaceHostImpl, UUID]:
+    """A host of a pool that serves its workspaces' ports, a directory each,
+    started, and the pool."""
+    pool = await api.pool("pool-a")
+    root = tmp_path / "host" / "workspaces"
+    provider = AgentWorkspaceHostImpl(root)
+    transport = TransportLocalImpl(
+        tmp_path / "host" / "records", SecretsLocalImpl(None), BrokerNullImpl()
+    )
+    host = await started_host(
+        api,
+        pool.id,
+        api.settings(tmp_path / "host" / "home", None),
+        Ceilings(
+            agent_projects=None,
+            min_isolation=IsolationMode.directory,
+            egress=None,
+            readable=(str(root),),
+            serves_ports=True,
+        ),
+        IsolationMode.directory,
+        {ProviderMode.HOST: transport},
+        {ProviderMode.HOST: provider},
+    )
+    return host, provider, pool.id
+
+
+async def held_on(
+    api: Stack,
+    host: HostAgent,
+    provider: AgentWorkspaceHostImpl,
+    pool_id: UUID,
+    owner: TenantContext,
+    agent_session_id: UUID,
+) -> None:
+    """The session's workspace, made on the host and bound to it, as a
+    prepare leaves it."""
+    workspace = await provider.prepare(owner.org_id, agent_session_id, KIND.isolation)
+    managers = api.container.managers
+    await managers.hosts.place_session(owner, agent_session_id, pool_id)
+    await managers.exec_relay.bind_workspace(
+        owner, agent_session_id, UUID(host.credential.claimant_id), workspace.location
+    )
+
+
+def origin_of(agent_session_id: UUID) -> str:
+    return f"http://{agent_session_id}.ports.test"
+
+
+def forged(owner: TenantContext, agent_session_id: UUID, port: int, life: timedelta) -> str:
+    """A handle signed with the platform's key, as no mint makes one."""
+    grant = PortGrant(
+        org_id=owner.org_id,
+        agent_session_id=agent_session_id,
+        port=port,
+        viewer_id=owner.user_id,
+        expires_at=utcnow() + life,
+    )
+    return signed(KEY.encode(), grant)
+
+
+class Viewer:
+    """A browser's WebSocket into the app, at a session's origin."""
+
+    def __init__(self, app: FastAPI, agent_session_id: UUID, cookie: str | None) -> None:
+        headers = [
+            (b"host", f"{agent_session_id}.ports.test".encode()),
+            (b"origin", origin_of(agent_session_id).encode()),
+            (b"sec-websocket-key", b"dGhlIHNhbXBsZSBub25jZQ=="),
+            (b"sec-websocket-version", b"13"),
+        ]
+        if cookie is not None:
+            headers.append((b"cookie", cookie.encode()))
+        self._scope = {
+            "type": "websocket",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "scheme": "ws",
+            "path": "/live",
+            "raw_path": b"/live",
+            "query_string": b"",
+            "headers": headers,
+            "subprotocols": ["hmr"],
+            "server": ("ports.test", 80),
+            "client": ("127.0.0.1", 123),
+            "root_path": "",
+        }
+        self._app = app
+        self._in: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._out: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._task: asyncio.Future[None] | None = None
+
+    async def open(self) -> dict[str, Any]:
+        """What the gateway answers the open with: its accept, or its close."""
+        await self._in.put({"type": "websocket.connect"})
+        self._task = asyncio.ensure_future(self._app(self._scope, self._in.get, self._out.put))
+        return await self._next()
+
+    async def _next(self) -> dict[str, Any]:
+        """The app's next message; what it raised, when it ends with none."""
+        assert self._task is not None
+        message = asyncio.ensure_future(self._out.get())
+        await asyncio.wait({message, self._task}, timeout=10, return_when=asyncio.FIRST_COMPLETED)
+        if not message.done():
+            message.cancel()
+            if self._task.done():
+                self._task.result()
+            raise TimeoutError("the app sent nothing")
+        return message.result()
+
+    async def say(self, text: str | None = None, data: bytes | None = None) -> dict[str, Any]:
+        message: dict[str, Any] = {"type": "websocket.receive"}
+        message["text" if text is not None else "bytes"] = text if text is not None else data
+        await self._in.put(message)
+        return await self._next()
+
+    async def close(self) -> None:
+        await self._in.put({"type": "websocket.disconnect", "code": 1000})
+        assert self._task is not None
+        await asyncio.wait_for(self._task, 10)
+
+
+class Listened:
+    """Every listening socket opened while a case watches."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.opened: list[str] = []
+        listen = socket.socket.listen
+        create_server = asyncio.base_events.BaseEventLoop.create_server
+        create_unix_server = asyncio.base_events.BaseEventLoop.create_unix_server
+
+        def listening(sock: socket.socket, *args: Any) -> None:
+            self.opened.append(f"listen {sock.getsockname()}")
+            listen(sock, *args)
+
+        def recorded(name: str, real: Callable[..., Any]) -> Callable[..., Any]:
+            def call(*args: Any, **kwargs: Any) -> Any:
+                self.opened.append(name)
+                return real(*args, **kwargs)
+
+            return call
+
+        monkeypatch.setattr(socket.socket, "listen", listening)
+        monkeypatch.setattr(
+            asyncio.base_events.BaseEventLoop,
+            "create_server",
+            recorded("create_server", create_server),
+        )
+        monkeypatch.setattr(
+            asyncio.base_events.BaseEventLoop,
+            "create_unix_server",
+            recorded("create_unix_server", create_unix_server),
+        )
+
+
+async def test_a_request_to_a_port_is_refused_at_the_gateway_unless_its_handle_is_live(
+    api: Stack,
+    tmp_path: Path,
+    served: tuple[Workspace, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, port = served
+    owner = api.owner
+    host, provider, pool_id = await a_host(api, tmp_path)
+    mine = await a_session(api, owner)
+    other = await a_session(api, owner)
+    silent = await a_session(api, owner, SILENT.name)
+    for agent_session_id in (mine, other, silent):
+        await held_on(api, host, provider, pool_id, owner, agent_session_id)
+    asked: list[RelayAskView] = []
+    carry = host.ports.carry
+    monkeypatch.setattr(host.ports, "carry", lambda ask: (asked.append(ask), carry(ask))[1])
+    listening = asyncio.ensure_future(host.listen())
+    watch = api.container.services.get_watch_service()
+
+    # Another tenant's session of the same kind, and its handle.
+    stranger, _ = await api.container.managers.tenancy.bootstrap(
+        seed_request(),
+        "Bolt",
+        "bolt",
+        "bea@bolt.test",
+        "Bea",
+    )
+    theirs = await a_session(api, stranger)
+    their_handle = (await watch.open_port(stranger, theirs)).handle
+
+    handles = {
+        "no handle": None,
+        "a lapsed handle": forged(owner, mine, port, -timedelta(seconds=1)),
+        "another session's handle": (await watch.open_port(owner, other)).handle,
+        "another tenant's handle": their_handle,
+        "a handle to a port the kind does not declare": forged(
+            owner, mine, port + 1, timedelta(minutes=5)
+        ),
+        "a handle no key of the platform signed": forged(owner, mine, port, timedelta(0))[:-4]
+        + "AAAA",
+    }
+    async with httpx.AsyncClient(transport=api.transport, base_url=origin_of(mine)) as viewer:
+        for why, handle in handles.items():
+            first = await viewer.get("/", params=None if handle is None else {PORT_HANDLE: handle})
+            assert first.status_code == 401, (why, first.status_code, first.text)
+            assert first.json()["error"]["code"] == "port_refused", why
+            cookie = {} if handle is None else {"cookie": f"{PORT_HANDLE}={handle}"}
+            again = await viewer.get("/", headers=cookie)
+            assert again.status_code == 401, (why, again.text)
+        # A session whose kind declares no port mints no handle, and serves none.
+        with pytest.raises(Exception, match="declares no port"):
+            await watch.open_port(owner, silent)
+    for handle in (None, handles["a lapsed handle"], their_handle):
+        socket_ = Viewer(api.app, mine, None if handle is None else f"{PORT_HANDLE}={handle}")
+        closed = await socket_.open()
+        assert closed["type"] == "websocket.close" and closed["code"] == 1008, closed
+
+    assert asked == [], "nothing of a refused request reaches the host"
+    assert workspace.seen == [], "nor the workspace"
+    listening.cancel()
+
+
+async def test_a_live_handle_reaches_the_port_http_and_websocket_and_the_host_never_listens(
+    api: Stack,
+    tmp_path: Path,
+    served: tuple[Workspace, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, port = served
+    owner = api.owner
+    host, provider, pool_id = await a_host(api, tmp_path)
+    mine = await a_session(api, owner)
+    await held_on(api, host, provider, pool_id, owner, mine)
+    listened = Listened(monkeypatch)
+    listening = asyncio.ensure_future(host.listen())
+
+    async with httpx.AsyncClient(transport=api.transport, base_url="http://test") as client:
+        member = await sign_in_as(client, api.container, api.email, owner.org_id)
+        minted = await client.post(f"/v1/agent-sessions/{mine}/port", headers=member)
+    assert minted.status_code == 200, minted.text
+    read = minted.json()
+    assert read["port"] == port and read["url"].startswith(f"{origin_of(mine)}/?{PORT_HANDLE}=")
+    binding = await api.container.managers.exec_relay.binding_of(owner, mine)
+    assert binding is not None and binding.held_until is not None, "the handle holds the instance"
+
+    async with httpx.AsyncClient(transport=api.transport) as viewer:
+        first = await viewer.get(read["url"])
+        assert first.status_code == 303 and first.headers["location"] == "/"
+        assert viewer.cookies.get(PORT_HANDLE) == read["handle"], (
+            "the handle is the origin's cookie"
+        )
+        page = await viewer.get(f"{origin_of(mine)}/notes?q=1", headers={"authorization": "x"})
+        assert page.status_code == 200, page.text
+        assert page.text == "GET /notes"
+        posted = await viewer.post(f"{origin_of(mine)}/echo", content=b"a body")
+        assert posted.text == "POST /echo a body"
+        assert "theme=dark" in page.headers.get_list("set-cookie")[0]
+        assert all(PORT_HANDLE not in value for value in page.headers.get_list("set-cookie"))
+
+    socket_ = Viewer(api.app, mine, f"{PORT_HANDLE}={read['handle']}")
+    opened = await socket_.open()
+    assert (opened["type"], opened["subprotocol"]) == ("websocket.accept", "hmr"), opened
+    assert (await socket_.say("ping"))["text"] == "heard ping"
+    assert (await socket_.say(data=b"\x00\x01"))["bytes"] == b"heard \x00\x01"
+    await socket_.close()
+
+    for seen in workspace.seen:
+        carried = " ".join([seen["query"], *seen["headers"].values()])
+        assert read["handle"] not in carried, "the handle never reaches the workspace"
+        assert "authorization" not in seen["headers"]
+    assert len(workspace.seen) == 3
+    await host.ports.idle()
+    assert listened.opened == [], "the host opens no listening socket"
+    listening.cancel()

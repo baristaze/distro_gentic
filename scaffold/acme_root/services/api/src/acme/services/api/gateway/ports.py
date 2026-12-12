@@ -30,7 +30,7 @@ from urllib.parse import parse_qsl, urlencode
 from uuid import UUID
 
 from fastapi import FastAPI
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute, Match, NoMatchFound
 from starlette.types import Receive, Scope, Send
@@ -197,7 +197,7 @@ async def _admitted(
     same domain set one: each is tried, and none admits more than its own."""
     if not handles:
         raise PortRefused("a request to a port carries its handle")
-    rctx = request_context(Request(scope), None, None)
+    rctx = request_context(HTTPConnection(scope), None, None)
     refused: PortRefused | None = None
     for handle in handles:
         try:
