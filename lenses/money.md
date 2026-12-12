@@ -32,18 +32,23 @@ with two; a dashboard, a list, or a cap that sums usage its own way.
 ## MNY-02 A window follows the tenant's time zone and the billing period
 
 **Principle.** Limits are budgets over a scope (person, agent project,
-team, tenant) and a window (hour, day, week, month, or custom). Days and
-weeks follow the tenant's time zone, months follow the billing period,
-and a change of time zone never manufactures budget.
+team, tenant, or one agent kind's sessions in the tenant) and a window
+(hour, day, week, month, or custom). A kind's limit names the kind, and
+binds that kind's sessions in the tenant that sets it and no other
+spend. Days and weeks follow the tenant's time zone, months follow the
+billing period, and a change of time zone never manufactures budget.
 
 **Source.** Money, Metering and Limits.
 
-**Look for.** The scopes and windows a limit can take; the window
-arithmetic; what a change of time zone does to an open window.
+**Look for.** The scopes and windows a limit can take; where a kind's
+limit gets its key; the window arithmetic; what a change of time zone
+does to an open window.
 
-**Violation.** Day or week windows in UTC or the server's zone; month
-windows on calendar months when the billing period differs; a change of
-time zone that opens a fresh window or resets a count.
+**Violation.** A kind's limit keyed by a key the caller sends rather
+than the caller's own tenant and the kind's name, or set on a name no
+kind of the catalog holds; day or week windows in UTC or the server's
+zone; month windows on calendar months when the billing period differs;
+a change of time zone that opens a fresh window or resets a count.
 
 **Severity.** medium
 

@@ -1274,11 +1274,13 @@ supplies everything behind the gate.
 **Metering** collects the engine's usage records, one per model call or
 spending job, and one aggregation serves every view of them: a
 dashboard, a list, a cap. **Limits** are budgets over a scope (person,
-agent project, team, tenant) and a window (hour, day, week, month, or
-custom). Days and weeks follow the tenant's time zone, months follow the
-billing period, and a change of time zone never manufactures budget. A
-limit counts settled spend plus open holds, and a one-time raise applies
-to the current window only.
+agent project, team, tenant, or one agent kind's sessions in the tenant)
+and a window (hour, day, week, month, or custom). A kind's limit names
+the kind, and binds that kind's sessions in the tenant that sets it and
+no other spend. Days and weeks follow the tenant's time zone, months
+follow the billing period, and a change of time zone never manufactures
+budget. A limit counts settled spend plus open holds, and a one-time
+raise applies to the current window only.
 
 ### Spend Units, Charges, and Agent Billing
 

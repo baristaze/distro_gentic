@@ -162,8 +162,8 @@ from what is live. An admin applies it.
 ## Budgets
 
 A **budget** says how much may be spent: by a session, a tree of
-sessions, a person, an agent project, a team, or the whole org, over its
-life or per period. Every model call asks the **gate** first. When the
+sessions, one agent kind's sessions, a person, an agent project, a team,
+or the whole org, over its life or per period. Every model call asks the **gate** first. When the
 gate refuses, the session parks on `budget` until the budget is raised
 or resets.
 
