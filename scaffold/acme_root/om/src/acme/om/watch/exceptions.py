@@ -1,6 +1,6 @@
 """The refusals of the watch."""
 
-from acme.om.exceptions import NotAuthenticated, OmException, PreconditionFailed
+from acme.om.exceptions import NotAuthenticated, OmException, PreconditionFailed, Unavailable
 
 
 class WatchException(OmException): ...
@@ -26,3 +26,20 @@ class CommandRunning(WatchException, PreconditionFailed):
     gives back with `stop`."""
 
     code = "command_running"
+
+
+class PortRefused(WatchException, NotAuthenticated):
+    """A request to a workspace's port whose handle is missing, does not
+    verify, has expired, names another session than the origin it reached,
+    or names a port the session's kind does not declare. Nothing of it
+    reaches a host; the viewer asks for a new handle."""
+
+    code = "port_refused"
+
+
+class PortUnserved(WatchException, Unavailable):
+    """A port no host serves now: the session's kind declares none, the
+    platform has no origin for ports, or no host holds the session's
+    workspace. A loop that prepares the workspace serves it again."""
+
+    code = "port_unserved"

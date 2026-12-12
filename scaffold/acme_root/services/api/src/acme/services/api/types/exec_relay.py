@@ -36,6 +36,7 @@ class ControlKind(StrEnum):
     INTERRUPT = "interrupt"  # end the item now: a principal interrupted it
     DEADLINE = "deadline"  # end the item now: its deadline passed
     REVOKE = "revoke"  # end the item now and push nothing: its lease is gone
+    RELAY = "relay"  # fetch a viewer's request to a workspace's port, and answer it
 
 
 class OutputStream(StrEnum):
@@ -216,10 +217,32 @@ class ExecLeaseView(View):
     lease_expires_at: datetime
 
 
+class RelayMode(StrEnum):
+    """What a viewer's request to a workspace's port is."""
+
+    HTTP = "http"  # one exchange
+    WEBSOCKET = "websocket"  # messages each way until a side closes
+
+
+class RelayAskView(View):
+    """A viewer's request the host is asked to carry to the port of a
+    workspace it holds: it fetches the request at
+    `GET /v1/hosts/me/relays/{relay_id}` and answers at
+    `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`."""
+
+    relay_id: UUID
+    agent_session_id: UUID
+    port: int
+    mode: RelayMode
+    expires_at: datetime
+
+
 class ControlView(View):
     """One line of a host's control stream. `wake` asks it to claim now,
-    `ping` keeps the stream open, and the rest end the item named at once."""
+    `ping` keeps the stream open, `relay` names a viewer's request to carry,
+    and the rest end the item named at once."""
 
     kind: ControlKind
     id: UUID | None = None
     item_id: UUID | None = None
+    relay: RelayAskView | None = None

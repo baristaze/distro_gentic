@@ -24,6 +24,19 @@ class LiveReadView(View):
     expires_at: datetime
 
 
+class PortReadView(View):
+    """A handle to the port the session's kind declares until `expires_at`,
+    and `url`, the session's own origin, which carries it. A browser opens
+    `url`; the gateway trades the handle for a cookie on that origin alone,
+    and the viewer asks for a new handle before this one lapses."""
+
+    agent_session_id: UUID
+    port: int
+    handle: str
+    url: str
+    expires_at: datetime
+
+
 class PartKind(StrEnum):
     TEXT = "text"
     THINKING = "thinking"

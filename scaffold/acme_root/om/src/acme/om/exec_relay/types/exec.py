@@ -477,13 +477,16 @@ class AgentWorkspaceBinding(Identifiable, Trackable):
     own is bound the same way, and `instance_of` names that session: its
     placement routes the instance, and its agent project is what the host's
     owner holds the instance's work to. None for a session's own
-    workspace."""
+    workspace. `held_until` is when the last handle a viewer holds to the
+    port its kind declares lapses: the instance stays past its grace until
+    then. Only a hold writes it, and a write of the binding keeps it."""
 
     agent_session_id: UUID
     host_id: UUID
     host_name: str = Field(min_length=1, max_length=64)
     location: str = Field(min_length=1, max_length=1024)
     instance_of: UUID | None = None
+    held_until: datetime | None = None
     version: int = Field(default=1, ge=1)
 
 

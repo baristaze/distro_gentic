@@ -24,6 +24,7 @@ from acme.services.api.types.watch import (
     ItemReadView,
     LivePageView,
     LiveReadView,
+    PortReadView,
 )
 
 router = APIRouter(tags=["watch"])
@@ -34,6 +35,14 @@ async def open_live(ctx: Ctx, watch: WatchService, agent_session_id: UUID) -> Li
     """A handle to the session's open streams, for a viewer who may read it,
     that lasts minutes."""
     return await watch.open_live(ctx, agent_session_id)
+
+
+@router.post("/agent-sessions/{agent_session_id}/port", response_model=PortReadView)
+async def open_port(ctx: Ctx, watch: WatchService, agent_session_id: UUID) -> PortReadView:
+    """A handle to the port the session's kind declares, and the session's
+    own origin that carries it, for a viewer who may read the session. It
+    holds the session's instance until it lapses."""
+    return await watch.open_port(ctx, agent_session_id)
 
 
 @router.get("/live", response_model=LivePageView)

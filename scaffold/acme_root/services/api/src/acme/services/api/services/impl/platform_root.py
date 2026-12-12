@@ -11,6 +11,7 @@ from acme.om.agent_billing import AgentBillingManagerInterface
 from acme.om.agent_knowledge import AgentKnowledgeManagerInterface
 from acme.om.agent_playbooks import AgentPlaybooksManagerInterface
 from acme.om.connectors import ConnectorsManagerInterface
+from acme.om.exceptions import Unavailable
 from acme.om.intake import IntakeManagerInterface
 from acme.om.levers import LeversManagerInterface
 from acme.om.matrix.root import MatrixManagers
@@ -20,6 +21,7 @@ from acme.om.platform_root import PlatformManagers
 from acme.om.trust import TrustManagerInterface, TrustOperatorManagerInterface
 from acme.om.watch import WatchManagerInterface
 from acme.om.watch.kinds import KindStreamsInterface
+from acme.om.watch.relay import PortRelayInterface
 from acme.services.api.services import ServicesInterface
 from acme.services.api.services.admin import AdminServiceInterface
 from acme.services.api.services.agent_automations import AgentAutomationsServiceInterface
@@ -252,7 +254,12 @@ def build_platform_services(
     """The engine's services, the platform's over its managers and the
     layers built over them, and `products`, a product's services by its
     namespace's name. In-process impls only, as the engine's are."""
-    exec_relay = ExecRelayServiceImpl(managers.exec_relay, infra.get_topics())
+    try:
+        # A host's control stream carries the asks of the port relay.
+        port_relay: PortRelayInterface | None = watch.port_relay()
+    except Unavailable:
+        port_relay = None
+    exec_relay = ExecRelayServiceImpl(managers.exec_relay, infra.get_topics(), ports=port_relay)
     return PlatformServicesImpl(
         engine,
         hosts=HostsServiceImpl(

@@ -50,6 +50,26 @@ async def current_host(
 Host = Annotated[HostIdentity, Depends(current_host)]
 
 
+async def relaying_host(
+    request: Request,
+    rctx: Rctx,
+    authorization: Annotated[str | None, Header()] = None,
+) -> HostIdentity:
+    """The host behind its own credential, for its calls that carry a
+    viewer's request to a workspace's port: the lookup counts its failures
+    against the client address, as every host's does, and the calls spend
+    no budget of the host's, since each answers a request the gateway
+    admitted from a viewer, and a page's many requests would spend the
+    budget its claims and beats keep."""
+    hosts = container_of(request).managers.hosts
+    credential = bearer_of(authorization)
+    async with failures_counted(request):
+        return await hosts.authenticate(rctx, credential)
+
+
+RelayingHost = Annotated[HostIdentity, Depends(relaying_host)]
+
+
 async def current_claimant(
     request: Request,
     rctx: Rctx,

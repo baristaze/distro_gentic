@@ -27,6 +27,10 @@ CONTROL_IDLE_SECONDS = 60.0
 """How long a host's control stream waits for a line before it is taken for
 lost and opened again: the platform pings well within it."""
 
+RELAY_IDLE_SECONDS = 15 * 60.0
+"""How long a relay's fetch or answer waits on a frame: past the longest a
+handle lasts, so a quiet WebSocket ends with its handle, never before."""
+
 
 def _declared(kind: CrossingKind, data: bytes) -> dict[str, Any]:
     """What a sender declares of the bytes it sends across the wall."""
@@ -100,6 +104,19 @@ class ExecRelayCalls(Transport):
         path = "/v1/hosts/me/control"
         async for line in self.lines(path, params=params, idle_seconds=CONTROL_IDLE_SECONDS):
             yield ControlView.model_validate_json(line)
+
+    async def relay_request(self, relay_id: UUID) -> AsyncIterator[bytes]:
+        """The frames of a viewer's request the host is asked to carry to a
+        workspace's port, as they land: fetched from here, outward."""
+        path = f"/v1/hosts/me/relays/{relay_id}"
+        async for chunk in self.chunks(path, idle_seconds=RELAY_IDLE_SECONDS):
+            yield chunk
+
+    async def answer_relay(self, relay_id: UUID, frames: AsyncIterator[bytes]) -> None:
+        """The workspace's answer to a viewer's request, its frames sent as
+        the host reads them from the port: from here, outward."""
+        path = f"/v1/hosts/me/relays/{relay_id}"
+        await self.send_chunks(path, frames, idle_seconds=RELAY_IDLE_SECONDS)
 
     async def answer_prepare(
         self,

@@ -24,9 +24,11 @@ from acme.om.exec_relay.impl.workspaces import PlacedWorkspacesRelayedImpl
 from acme.om.platform_root import PlatformManagers, ProductKinds
 from acme.om.watch.impl.kinds import KindStreamsImpl
 from acme.om.watch.impl.manager import WatchManagerImpl, WatchOptions
+from acme.om.watch.impl.relay import PortRelayImpl
 from acme.om.watch.impl.stream import StreamOptions, StreamServiceImpl, step_kinds
 from acme.om.watch.kinds import KindStreamsInterface
 from acme.om.watch.manager import WatchManagerInterface
+from acme.om.watch.relay import PortRelayInterface
 from acme.om.watch.stream import StreamServiceInterface
 
 TAKE_RESTORE_WAIT = timedelta(seconds=30)
@@ -57,6 +59,17 @@ def build_kind_streams(
     return KindStreamsImpl(infra.get_streams(), registry, infra.get_topics())
 
 
+def build_port_relay(
+    infra: InfraInterface, options: StreamOptions | None = None
+) -> PortRelayInterface:
+    """The relay of a viewer's request to a workspace's port, on the cache
+    the step's parts share, under the cache's bounds `options` sets."""
+    options = options or StreamOptions()
+    return PortRelayImpl(
+        infra.get_streams(), infra.get_topics(), open=options.max_open, idle=options.idle
+    )
+
+
 def build_watch(
     managers: PlatformManagers,
     stream: StreamServiceInterface,
@@ -64,9 +77,13 @@ def build_watch(
     *,
     kind_streams: KindStreamsInterface | None = None,
     clock: Callable[[], datetime] = utcnow,
+    ports: Callable[[str], int | None] = lambda kind: None,
+    relay: PortRelayInterface | None = None,
 ) -> WatchManagerInterface:
     """`kind_streams` are a product's, which its claimants write for the
-    items they hold; with none, every such stream is not found."""
+    items they hold; with none, every such stream is not found. `ports` is
+    the port each kind declares (`ProductKinds.port`), and `relay` carries
+    a request to it; with none, no port is served."""
     return WatchManagerImpl(
         managers.agent_sessions,
         managers.agents,
@@ -81,6 +98,9 @@ def build_watch(
         hosts=managers.hosts,
         work=managers.work,
         kind_streams=kind_streams,
+        tenancy=managers.tenancy,
+        ports=ports,
+        relay=relay,
         # A take of control waits a while for a host to restore a workspace
         # kept by snapshots.
         placed=PlacedWorkspacesRelayedImpl(

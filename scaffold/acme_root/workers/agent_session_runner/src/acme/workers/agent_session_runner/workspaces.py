@@ -44,7 +44,14 @@ here or through a host, is final for the session's head: it is logged,
 the instance stays, and its push is tried again only once the session's
 next loop has moved its head. One whose host is offline, revoked, or out of the
 session's pool waits for a pass that reaches it. A deleted tenant's is
-left to the tenant's purge: nothing is sent into its wall."""
+left to the tenant's purge: nothing is sent into its wall.
+
+A viewer's live handle to the port a session's kind declares holds its
+instance past the grace: the binding keeps when the last one lapses, and
+the instance goes at the grace's end or then, whichever is later, never
+more than `PORT_HOLD` past the pass that first found it unaccounted for.
+A session archived, or whose last loop was cancelled, takes no grace and
+no hold: its instance goes at the pass that finds it so."""
 
 import logging
 from collections.abc import Callable
@@ -63,7 +70,7 @@ from acme.om.agent_sessions import AgentSessionsManagerInterface
 from acme.om.agent_sessions.kinds import AgentSessionWorkKind
 from acme.om.agent_steps import AgentStepsManagerInterface
 from acme.om.agent_steps.types.agent_step import AgentStep
-from acme.om.agent_steps.types.header import ParkReason
+from acme.om.agent_steps.types.header import LoopEndedHeader, LoopOutcome, ParkReason
 from acme.om.agent_workspaces.manager import AgentWorkspacesManagerInterface
 from acme.om.agent_workspaces.rules import snapshot_at
 from acme.om.agents.loop_rules import kept_snapshot
@@ -86,10 +93,19 @@ log = logging.getLogger(__name__)
 HISTORY_PAGE = 500
 """How many steps a read of a session's history takes at a time."""
 
+LAST_STEPS = 8
+"""How many of a session's last steps a pass reads for how its last loop
+ended: the loop's end, and the few a run writes after it."""
+
 REFUSED = (ValidationFailed, NotAuthorized)
 """A push the forge refuses for good, as a repository no installation of
 the tenant's holds: pushing the same work again would be refused again."""
 
+
+PORT_HOLD = timedelta(hours=1)
+"""The longest a viewer's handles hold an instance past the pass that first
+found no run accounting for it: a preview left open goes, and the next
+loop prepares the workspace again."""
 
 Graces = Callable[[str], timedelta]
 """Each agent kind's warm grace, by its name (`ProductKinds.warm_grace`)."""
@@ -129,9 +145,9 @@ class HeldWorkspacesSweep:
         self._clock = clock
         self._exec_relay = exec_relay
         self._cloud = cloud
-        # Each instance no run accounted for at a pass, and when it may go:
-        # its grace past the pass that first found it so.
-        self._unaccounted: dict[UUID, datetime] = {}
+        # Each instance no run accounted for at a pass: when a pass first
+        # found it so, and when it may go, its grace past then.
+        self._unaccounted: dict[UUID, tuple[datetime, datetime]] = {}
         # Each instance logged as one this database holds no record of.
         self._logged: set[UUID] = set()
         # Each session whose release was logged as failed, and that release.
@@ -204,7 +220,9 @@ class HeldWorkspacesSweep:
             if await self._work.has_open(ctx, AgentSessionWorkKind.LOOP, instance.id):
                 self._unaccounted.pop(instance.id, None)
                 return False
-        if now < await self._until(ctx, instance.id, now):
+        if (ctx is None or not await self._ended(ctx, instance.id)) and now < await self._until(
+            ctx, instance.id, now
+        ):
             return False
         if ctx is None:
             await self._tools.purge_agent_workspace(instance.org_id, instance.id)
@@ -270,8 +288,11 @@ class HeldWorkspacesSweep:
         ):
             self._unaccounted.pop(agent_session_id, None)
             return False
-        if now < await self._until(ctx, agent_session_id, now):
-            return False
+        if not await self._ended(ctx, agent_session_id):
+            if now < await self._until(ctx, agent_session_id, now):
+                return False
+            if self._held(binding, now):
+                return False
         cursor = await self._steps.get_cursor(ctx, agent_session_id)
         if cursor.epoch == 0:
             self._unknown(
@@ -320,12 +341,40 @@ class HeldWorkspacesSweep:
     ) -> datetime:
         """When the instance of a session no run accounts for may go: its
         grace past the pass that first found it so, read at that pass."""
-        until = self._unaccounted.get(agent_session_id)
-        if until is None:
-            until = self._unaccounted[agent_session_id] = now + await self._grace(
-                ctx, agent_session_id
-            )
-        return until
+        found = self._unaccounted.get(agent_session_id)
+        if found is None:
+            grace = await self._grace(ctx, agent_session_id)
+            found = self._unaccounted[agent_session_id] = (now, now + grace)
+        return found[1]
+
+    def _held(self, binding: AgentWorkspaceBinding, now: datetime) -> bool:
+        """Whether a viewer's live handle to the session's port holds its
+        instance now: one lapses at `held_until`, and none holds it past
+        `PORT_HOLD` after the pass that first found no run accounting for
+        it."""
+        found = self._unaccounted.get(binding.agent_session_id)
+        if binding.held_until is None or found is None:
+            return False
+        return now < min(binding.held_until, found[0] + PORT_HOLD)
+
+    async def _ended(self, ctx: TenantContext, agent_session_id: UUID) -> bool:
+        """Whether the session is archived, or its last loop was cancelled:
+        its instance goes at once, with no grace and no hold."""
+        try:
+            session = await self._sessions.get_agent_session(ctx, agent_session_id)
+        except NotFound:
+            return False
+        if session.archived_at is not None:
+            return True
+        head = (await self._steps.get_cursor(ctx, agent_session_id)).head
+        if head == 0:
+            return False
+        last = max(head - LAST_STEPS, 0)
+        page = await self._steps.get_agent_steps(ctx, agent_session_id, last, LAST_STEPS)
+        for step in reversed(page.items):
+            if isinstance(step.header, LoopEndedHeader):
+                return step.header.outcome is LoopOutcome.CANCELLED
+        return False
 
     async def _grace(self, ctx: TenantContext | None, agent_session_id: UUID) -> timedelta:
         """The warm grace of the session's kind, or the default for a session

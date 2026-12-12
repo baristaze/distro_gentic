@@ -50,7 +50,7 @@ from acme.om.trust.impl.placement import PlacementCloudImpl
 from acme.om.trust.root import TrustLayer
 from acme.om.trust.types.identities import Executor, ExecutorKind
 from acme.om.watch.impl.manager import WatchOptions
-from acme.om.watch.root import build_kind_streams, build_stream, build_watch
+from acme.om.watch.root import build_kind_streams, build_port_relay, build_stream, build_watch
 from acme.om.watch.stream import StreamServiceInterface
 from acme.services.api import product_api
 from acme.services.api.assistant import offered
@@ -234,8 +234,12 @@ def build_platform_api(
     watch = build_watch(
         managers,
         stream,
-        WatchOptions(live_read_key=settings.live_read_key),
+        WatchOptions(live_read_key=settings.live_read_key, port_origin=settings.port_origin),
         kind_streams=kind_streams,
+        # A request to the port a session's kind declares crosses to the
+        # host's calls on the shared cache, whichever process each reaches.
+        ports=ports.kinds.port,
+        relay=build_port_relay(infra),
     )
     engine = build_services(
         managers,

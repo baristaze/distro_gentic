@@ -22,6 +22,7 @@ from acme.om.change_events.manager import audit_change_event
 from acme.om.context import Permission, RequestContext, TenantContext
 from acme.om.exceptions import (
     Conflict,
+    InvalidCredential,
     LeaseLost,
     NotAuthorized,
     NotFound,
@@ -37,11 +38,19 @@ from acme.om.hosts.types.host import ClaimantIdentity
 from acme.om.intake.rules import in_person
 from acme.om.retention.crossing import CrossingKind, CrossingRefused
 from acme.om.retention.crossing import verified as crossed
+from acme.om.tenancy import TenancyManagerInterface
 from acme.om.tools.rules import named_snapshot
-from acme.om.watch.exceptions import CommandRunning, LiveReadRefused, NotHandedOver
+from acme.om.watch.exceptions import (
+    CommandRunning,
+    LiveReadRefused,
+    NotHandedOver,
+    PortRefused,
+    PortUnserved,
+)
 from acme.om.watch.kinds import MAX_APPEND_BYTES, MAX_APPEND_ENTRIES, KindStreamsInterface
 from acme.om.watch.manager import WatchManagerInterface
-from acme.om.watch.rules import signed, verified, verified_item
+from acme.om.watch.relay import PortRelayInterface
+from acme.om.watch.rules import port_url, signed, verified, verified_item, verified_port
 from acme.om.watch.stream import StreamServiceInterface
 from acme.om.watch.types.control import HandCommand, HandRun
 from acme.om.watch.types.live import (
@@ -58,6 +67,7 @@ from acme.om.watch.types.live import (
     LiveRead,
     Seen,
 )
+from acme.om.watch.types.port import PortAdmission, PortGrant, PortRead
 from acme.om.work import WorkManagerInterface
 
 TAKEN = "watch.control.taken"
@@ -71,6 +81,12 @@ class WatchOptions(OmBase):
     live_read_key: SecretStr | None = None
     # How long a handle reads before its viewer asks for a new one.
     live_read_life: timedelta = Field(default=timedelta(minutes=5), gt=timedelta(0))
+    # The origin the sessions' own origins sit under, each its session's id
+    # before it: the API's own, in a deployment whose name for it has a
+    # wildcard. None mints no handle to a port, and says so.
+    port_origin: str | None = None
+    # How long a port's handle reaches the port, and holds its instance.
+    port_life: timedelta = Field(default=timedelta(minutes=10), gt=timedelta(0))
 
 
 class WatchManagerImpl(WatchManagerInterface):
@@ -91,6 +107,9 @@ class WatchManagerImpl(WatchManagerInterface):
         work: WorkManagerInterface,
         kind_streams: KindStreamsInterface | None = None,
         placed: PlacedWorkspacesInterface | None = None,
+        tenancy: TenancyManagerInterface | None = None,
+        ports: Callable[[str], int | None] = lambda kind: None,
+        relay: PortRelayInterface | None = None,
     ) -> None:
         self._sessions = sessions
         self._agents = agents
@@ -106,6 +125,9 @@ class WatchManagerImpl(WatchManagerInterface):
         self._work = work
         self._kind_streams = kind_streams
         self._placed = placed
+        self._tenancy = tenancy
+        self._ports = ports
+        self._relay = relay
 
     # The live read.
 
@@ -127,6 +149,66 @@ class WatchManagerImpl(WatchManagerInterface):
             raise LiveReadRefused("the handle has expired; ask for a new one")
         streams = await self._stream.read(grant.agent_session_id, seen[:MAX_SEEN])
         return LivePage(agent_session_id=grant.agent_session_id, streams=streams)
+
+    # A workspace's port.
+
+    async def open_port(self, ctx: TenantContext, agent_session_id: UUID) -> PortRead:
+        ctx.require(Permission.READ)
+        session = await self._sessions.get_agent_session(ctx, agent_session_id)
+        port = self._ports(session.kind)
+        if port is None:
+            raise ValidationFailed(f"{session.kind} declares no port its workspace serves")
+        origin = self._options.port_origin
+        if origin is None:
+            raise PortUnserved("no origin for ports is configured: no port is served")
+        key = self._key()
+        expires_at = self._clock() + self._options.port_life
+        grant = PortGrant(
+            org_id=ctx.org_id,
+            agent_session_id=agent_session_id,
+            port=port,
+            viewer_id=ctx.user_id,
+            expires_at=expires_at,
+        )
+        handle = signed(key, grant)
+        # The instance stays past its grace while the handle is live.
+        await self._exec_relay.hold(ctx, agent_session_id, expires_at)
+        return PortRead(
+            agent_session_id=agent_session_id,
+            port=port,
+            handle=handle,
+            url=port_url(origin, agent_session_id, handle),
+            expires_at=expires_at,
+        )
+
+    async def admit_port(
+        self, rctx: RequestContext, handle: str, agent_session_id: UUID
+    ) -> PortAdmission:
+        grant = verified_port(self._key(), handle)
+        if grant is None:
+            raise PortRefused("the handle is not one the platform signed for a port")
+        if self._clock() >= grant.expires_at:
+            raise PortRefused("the handle has expired; ask for a new one")
+        if grant.agent_session_id != agent_session_id:
+            raise PortRefused("the handle reaches another session's port")
+        if self._tenancy is None:
+            raise Unavailable("no tenancy is wired: no port is served")
+        try:
+            ctx = await self._tenancy.service_context(rctx, grant.org_id, grant.viewer_id)
+            session = await self._sessions.get_agent_session(ctx, agent_session_id)
+        except (NotFound, InvalidCredential) as gone:
+            raise PortRefused("the handle's session is gone") from gone
+        if self._ports(session.kind) != grant.port:
+            raise PortRefused(f"the session's kind serves no port {grant.port}")
+        binding = await self._exec_relay.binding_of(ctx, agent_session_id)
+        if binding is None:
+            raise PortUnserved("no host holds the session's workspace now")
+        return PortAdmission(grant=grant, host_id=binding.host_id)
+
+    def port_relay(self) -> PortRelayInterface:
+        if self._relay is None:
+            raise Unavailable("no port relay is wired: no port is served")
+        return self._relay
 
     # A product's streams, by the item a claimant holds.
 

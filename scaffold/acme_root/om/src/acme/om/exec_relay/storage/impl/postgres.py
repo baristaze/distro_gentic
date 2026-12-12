@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 
 from acme.om.base import EMPTY_UUID
 from acme.om.exceptions import PreconditionFailed, UniqueKeyTaken
@@ -145,7 +145,13 @@ class ExecRelayStoragePostgresImpl(PgStorageBase, ExecRelayStorageInterface):
             if not created:
                 raise stale
             return
-        values = {k: v for k, v in to_values(binding, AgentWorkspaceBindings).items() if k != "id"}
+        # A hold is written apart from the binding (`hold_binding`), so a write
+        # of the binding never takes back a hold it did not read.
+        values = {
+            k: v
+            for k, v in to_values(binding, AgentWorkspaceBindings).items()
+            if k not in ("id", "held_until")
+        }
         stmt = (
             update(AgentWorkspaceBindings)
             .where(
@@ -175,6 +181,22 @@ class ExecRelayStoragePostgresImpl(PgStorageBase, ExecRelayStorageInterface):
         async with self._session_for(stmt, org_id=org_id) as session:
             row = (await session.execute(stmt)).scalar_one_or_none()
             return None if row is None else to_model(row, AgentWorkspaceBinding)
+
+    async def hold_binding(self, org_id: UUID, agent_session_id: UUID, until: datetime) -> bool:
+        held = AgentWorkspaceBindings.held_until
+        stmt = (
+            update(AgentWorkspaceBindings)
+            .where(
+                AgentWorkspaceBindings.org_id == org_id,
+                AgentWorkspaceBindings.agent_session_id == agent_session_id,
+            )
+            .values(held_until=case((held.is_(None), until), else_=func.greatest(held, until)))
+            .returning(AgentWorkspaceBindings.id)
+        )
+        async with self._session_for(stmt, org_id=org_id) as session:
+            found = (await session.execute(stmt)).scalar_one_or_none() is not None
+            await session.commit()
+            return found
 
     async def read_bindings(
         self, after: UUID | None, limit: int
