@@ -34,6 +34,7 @@ from acme.infra.base import InfraModel
 from acme.infra.exceptions import InfraNotFound
 
 __all__ = [
+    "BOOT_WITHIN",
     "Channel",
     "MachineType",
     "SeedsInterface",
@@ -43,6 +44,11 @@ __all__ = [
     "VmState",
     "VmsInterface",
 ]
+
+BOOT_WITHIN = timedelta(minutes=15)
+"""How long a VM's start may take, by default: an image downloaded, and
+Docker installed in it. A backend that starts VMs and a pool that holds
+them read it here."""
 
 
 class VmState(StrEnum):

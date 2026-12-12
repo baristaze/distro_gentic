@@ -11,11 +11,12 @@ import socket
 from pydantic import Field
 from pydantic_settings import SettingsConfigDict
 
-from acme.infra.impl.settings import InfraSettings
+from acme.infra.impl.settings import SECOND, InfraSettings, option_default
 from acme.integrations.settings import IntegrationsSettings
 from acme.om.placement.rules import DEFAULT_TIER, tier_lane
 from acme.om.platform_agents.settings import PlatformAgentsSettings
 from acme.om.storage.settings import StorageSettings
+from acme.workers.maintenance.loop import LoopOptions
 
 
 def default_runner_id() -> str:
@@ -26,6 +27,8 @@ class AgentSessionRunnerSettings(
     StorageSettings, InfraSettings, IntegrationsSettings, PlatformAgentsSettings
 ):
     model_config = SettingsConfigDict(env_prefix="ACME_", env_file=".env", extra="ignore")
+    # A setting that overrides an options field takes its default from the
+    # options class, that number's one home; the bounds stay here.
 
     service_name: str = "agent-session-runner"
     version: str = "0.1.0"
@@ -42,8 +45,14 @@ class AgentSessionRunnerSettings(
     # worker's are. A loop runs for minutes, so a runner holds few at once;
     # its lease is renewed while the loop runs, and a runner that dies
     # leaves its loop to the next claim once the lease runs out.
-    runner_capacity: int = Field(default=4, gt=0)
-    runner_lease_seconds: int = Field(default=60, gt=0)
-    runner_heartbeat_seconds: int = Field(default=10, gt=0)
-    runner_sweep_seconds: int = Field(default=30, gt=0)
-    runner_poll_seconds: int = Field(default=5, gt=0)
+    runner_capacity: int = Field(default=option_default(LoopOptions, "capacity"), gt=0)
+    runner_lease_seconds: int = Field(default=option_default(LoopOptions, "lease", SECOND), gt=0)
+    runner_heartbeat_seconds: int = Field(
+        default=option_default(LoopOptions, "heartbeat_interval", SECOND), gt=0
+    )
+    runner_sweep_seconds: int = Field(
+        default=option_default(LoopOptions, "sweep_interval", SECOND), gt=0
+    )
+    runner_poll_seconds: int = Field(
+        default=option_default(LoopOptions, "poll_interval", SECOND), gt=0
+    )

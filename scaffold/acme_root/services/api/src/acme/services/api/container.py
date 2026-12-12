@@ -15,6 +15,7 @@ from acme.infra.observability import (
 )
 from acme.infra.root import InfraInterface
 from acme.infra.trust import install_trust_store
+from acme.integrations.identity.twin import IdentityTwinBrowserInterface
 from acme.integrations.impl.configured import IntegrationsConfiguredImpl, absent_integrations
 from acme.integrations.payments import PaymentProviderInterface
 from acme.integrations.root import IntegrationsInterface
@@ -29,8 +30,11 @@ from acme.om.storage.root import StorageInterface
 from acme.om.watch.stream import StreamServiceInterface
 from acme.services.api.gateway.ratelimit import RateLimit, RateLimitOptions, RefusedAddresses
 from acme.services.api.platform.container import build_platform_api
+from acme.services.api.services.identity_twin import IdentityTwinPagesInterface
+from acme.services.api.services.impl.identity_twin import IdentityTwinPagesImpl
 from acme.services.api.services.platform import PlatformServicesInterface
-from acme.services.api.settings import ApiSettings
+from acme.services.api.settings import LOCAL_ENVIRONMENTS, ApiSettings
+from acme.services.api.types.tenancy import RetentionView
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +76,16 @@ def tenancy_options(settings: ApiSettings) -> TenancyOptions:
         sign_out_return_uris=tuple(settings.sign_out_return_uris),
         local_login_mint=settings.local_login_mint,
         invitation_ttl_days=settings.invitation_lifetime_days,
+        retention=timedelta(days=settings.tenancy_retention_days),
+    )
+
+
+def retention_view(settings: ApiSettings) -> RetentionView:
+    """What the API tells a client a deletion keeps: the tenancy retention
+    the worker purges on, and the backups the deployment keeps."""
+    return RetentionView(
+        org_days=settings.tenancy_retention_days,
+        backup_days=settings.backup_retention_days or None,
     )
 
 
@@ -120,6 +134,21 @@ def memory_storage() -> StorageInterface:
     return StorageMemoryImpl()
 
 
+def identity_twin_pages(
+    settings: ApiSettings, integrations: IntegrationsInterface
+) -> IdentityTwinPagesInterface | None:
+    """The twin's pages, when the customers' identity provider is the twin
+    and the environment is a local or test one (ADR 0110); else None. The
+    integrations root refuses the twin in every other environment before
+    this is asked."""
+    provider = integrations.get_identity_provider()
+    if isinstance(provider, IdentityTwinBrowserInterface) and (
+        settings.environment in LOCAL_ENVIRONMENTS
+    ):
+        return IdentityTwinPagesImpl(provider)
+    return None
+
+
 class AppContainer:
     def __init__(
         self,
@@ -131,6 +160,7 @@ class AppContainer:
         services: PlatformServicesInterface,
         rate_limits: RateLimitOptions,
         stream: StreamServiceInterface,
+        twin_pages: IdentityTwinPagesInterface | None,
     ) -> None:
         self.settings = settings
         self.storage = storage
@@ -141,6 +171,9 @@ class AppContainer:
         self.rate_limits = rate_limits
         # The stream service the live reads of this process come from.
         self.stream = stream
+        # The identity twin's own pages, where it is the provider on a local
+        # or test stack; None everywhere else, and no page is mounted.
+        self.twin_pages = twin_pages
         # What the shared count said of each address that spent its budget of
         # failed authentications, until that window ends (ADR 0059).
         self.refused_addresses = RefusedAddresses()
@@ -201,6 +234,7 @@ class AppContainer:
             integrations,
             tenancy_options(settings),
             operator_options(settings),
+            retention_view(settings),
             ports=ports,
             platform_agents=platform_agents,
             payments=payments,
@@ -214,6 +248,7 @@ class AppContainer:
             platform.services,
             rate_limit_options(settings),
             platform.stream,
+            identity_twin_pages(settings, integrations),
         )
 
     async def start(self) -> None:
