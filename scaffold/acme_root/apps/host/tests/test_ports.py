@@ -34,6 +34,7 @@ from websockets.utils import accept_key
 from acme.apps.host.agent import HostAgent
 from acme.apps.host.ceilings import Ceilings
 from acme.apps.host.ports import Conduit
+from acme.client.client import ApiClient
 from acme.client.types.exec_relay import RelayAskView
 from acme.client.types.hosts import IsolationMode
 from acme.infra.agent_workspaces import IsolationMode as ProviderMode
@@ -44,6 +45,7 @@ from acme.infra.transports.local import TransportLocalImpl
 from acme.om.base import utcnow
 from acme.om.context import TenantContext
 from acme.om.platform_root import PlatformPorts, ProductKinds
+from acme.om.watch.exceptions import PortUnserved
 from acme.om.watch.rules import PORT_HANDLE, signed
 from acme.om.watch.types.port import PortGrant
 
@@ -430,7 +432,7 @@ async def test_a_request_to_a_port_is_refused_at_the_gateway_unless_its_handle_i
         "Bea",
     )
     theirs = await a_session(api, stranger)
-    their_handle = (await watch.open_port(stranger, theirs)).handle
+    their_handle = forged(stranger, theirs, port, timedelta(minutes=5))
 
     handles = {
         "no handle": None,
@@ -518,33 +520,64 @@ async def test_a_live_handle_reaches_the_port_http_and_websocket_and_the_host_ne
     listening.cancel()
 
 
-async def test_a_host_whose_owner_serves_no_port_answers_so_and_dials_nothing(
+async def test_a_session_on_a_host_that_serves_no_port_gets_no_handle_and_its_host_no_ask(
     api: Stack,
     tmp_path: Path,
     served: tuple[Workspace, int],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    workspace, _ = served
+    """A host advertises that it serves ports only when its owner's ceilings
+    say so. For a session another host holds, as one of a release before
+    ports holds it, the platform mints no handle, holds nothing, and
+    refuses a request at the gateway: the host is sent no ask it could not
+    read, and nothing reaches the workspace."""
+    workspace, port = served
     owner = api.owner
     host, provider, pool_id = await a_host(api, tmp_path, serves_ports=False)
+    advertised = host.probed.advertisement.model_dump(mode="json")["capabilities"]
+    assert "ports" not in advertised, advertised
     mine = await a_session(api, owner)
     await held_on(api, host, provider, pool_id, owner, mine)
-    dialed: list[int] = []
-
-    async def dial(mode: ProviderMode, location: str, port: int) -> None:
-        dialed.append(port)
-
-    monkeypatch.setattr(host.ports, "_dial", dial)
+    asked: list[RelayAskView] = []
+    carry = host.ports.carry
+    monkeypatch.setattr(host.ports, "carry", lambda ask: (asked.append(ask), carry(ask))[1])
     listening = asyncio.ensure_future(host.listen())
-    handle = (await api.container.services.get_watch_service().open_port(owner, mine)).handle
 
+    with pytest.raises(PortUnserved, match="serves no port"):
+        await api.container.services.get_watch_service().open_port(owner, mine)
+    binding = await api.container.managers.exec_relay.binding_of(owner, mine)
+    assert binding is not None and binding.held_until is None, "nothing holds the instance"
+    handle = forged(owner, mine, port, timedelta(minutes=5))
     async with httpx.AsyncClient(transport=api.transport, base_url=origin_of(mine)) as viewer:
         page = await viewer.get("/", headers={"cookie": f"{PORT_HANDLE}={handle}"})
-    assert page.status_code == 502, page.text
-    assert "lets it serve no port" in page.text
-    await host.ports.idle()
-    assert dialed == [] and workspace.seen == [], "nothing reaches the workspace"
+    assert page.status_code == 503, page.text
+    assert page.json()["error"]["code"] == "port_unserved"
+    closed = await Viewer(api.app, mine, f"{PORT_HANDLE}={handle}").open()
+    assert (closed["type"], closed["code"]) == ("websocket.close", 1008), closed
+    assert asked == [] and workspace.seen == [], "the host is asked nothing"
     listening.cancel()
+
+
+async def test_a_control_message_of_a_kind_the_host_does_not_read_is_skipped(
+    api: Stack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kind a later release sends is logged and skipped: the host listens
+    on, and the wake after it still reaches it."""
+    host, _, _ = await a_host(api, tmp_path)
+    lines = b'{"kind": "a_later_kind", "id": null}\n{"kind": "wake"}\n'
+
+    def control(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/hosts/me/control"
+        return httpx.Response(200, content=lines)
+
+    stream = httpx.MockTransport(control)
+    monkeypatch.setattr(
+        host,
+        "client",
+        lambda: ApiClient("http://test", app="api", app_version="host@test", transport=stream),
+    )
+    await asyncio.wait_for(host.listen(), 5)
+    assert host.woken.is_set()
 
 
 async def test_the_query_reaches_the_workspace_byte_for_byte_but_the_handle(

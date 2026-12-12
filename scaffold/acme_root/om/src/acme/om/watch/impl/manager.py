@@ -158,6 +158,7 @@ class WatchManagerImpl(WatchManagerInterface):
         origin = self._options.port_origin
         if origin is None:
             raise PortUnserved("no origin for ports is configured: no port is served")
+        await self._serving_host(ctx, agent_session_id)
         key = self._key()
         expires_at = self._clock() + self._options.port_life
         grant = PortGrant(
@@ -197,10 +198,19 @@ class WatchManagerImpl(WatchManagerInterface):
             raise PortRefused("the handle's session is gone") from gone
         if self._ports(session.kind) != grant.port:
             raise PortRefused(f"the session's kind serves no port {grant.port}")
+        host_id = await self._serving_host(ctx, agent_session_id)
+        return PortAdmission(grant=grant, host_id=host_id)
+
+    async def _serving_host(self, ctx: TenantContext, agent_session_id: UUID) -> UUID:
+        """The host that holds the session's workspace, when it serves its
+        workspaces' ports: a host of a release before them reads no ask to
+        carry a viewer's request, and is never sent one."""
         binding = await self._exec_relay.binding_of(ctx, agent_session_id)
         if binding is None:
             raise PortUnserved("no host holds the session's workspace now")
-        return PortAdmission(grant=grant, host_id=binding.host_id)
+        if not await self._hosts.serves_ports(ctx, binding.host_id):
+            raise PortUnserved("the host that holds the session's workspace serves no port")
+        return binding.host_id
 
     # A product's streams, by the item a claimant holds.
 

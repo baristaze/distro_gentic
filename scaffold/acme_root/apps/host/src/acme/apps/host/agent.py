@@ -212,7 +212,11 @@ class HostAgent:
         `Misconfigured` before anything is sent with a credential."""
         async with self._client_for(None) as client:
             self._probed = await startup(
-                self._probes, client, self._settings.max_clock_skew_seconds, self._now
+                self._probes,
+                client,
+                self._settings.max_clock_skew_seconds,
+                self._now,
+                serves_ports=self._ceilings.serves_ports,
             )
         if not self._probed.open_egress:
             reached = next(r for r in self._probed.results if r.name == "metadata")

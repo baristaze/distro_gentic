@@ -44,8 +44,8 @@ name the workspace sets never reaches the viewer.
 **The gateway refuses first.** A route ahead of every route of the API
 matches a session's origin and nothing else. It checks the handle's
 signature, its expiry, its session, the port the kind still declares,
-and that a host holds the workspace. A request that fails is refused
-there, and no frame of it is written.
+and that the host that holds the workspace serves ports. A request that
+fails is refused there, and no frame of it is written.
 
 **The host fetches; it never listens.** An admitted request is asked of
 the host on its control stream. The host fetches the request's frames
@@ -62,7 +62,11 @@ the host, and closes the viewer's side at the gateway. The frames
 cross between the gateway's processes on the shared cache, so any
 process serves either end. A host carries a port only when its owner's
 ceilings say `serves_ports`; a VM of the cloud pool, the session's own
-wall, does.
+wall, does. Such a host advertises `ports` as it starts, and the
+platform mints a handle, and asks a request, only for a session whose
+host advertised it: a host of a release before ports has no `relay` in
+its control stream's kinds, and is never sent one. A host skips a
+control message of a kind it does not read, and listens on.
 
 **A live handle holds the instance, under a ceiling.** Minting a handle
 writes its expiry on the session's binding (`held_until`). The sweep

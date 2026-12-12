@@ -8,9 +8,12 @@ host decides what a lost answer means for the item it holds."""
 
 import base64
 import hashlib
+import logging
 from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from typing import Any, Literal
 from uuid import UUID
+
+from pydantic import ValidationError
 
 from acme.client.transport import Transport
 from acme.client.types.exec_relay import (
@@ -22,6 +25,8 @@ from acme.client.types.exec_relay import (
     PreparedView,
 )
 from acme.client.types.retention import CrossingKind
+
+log = logging.getLogger(__name__)
 
 CONTROL_IDLE_SECONDS = 60.0
 """How long a host's control stream waits for a line before it is taken for
@@ -100,11 +105,20 @@ class ExecRelayCalls(Transport):
         """The host's control stream, opened from here and held open: each
         line as it arrives, until the platform ends it with the credential it
         was opened with. A line that does not come within
-        `CONTROL_IDLE_SECONDS` takes the stream for lost."""
+        `CONTROL_IDLE_SECONDS` takes the stream for lost. A line this client
+        does not read, as a kind of a later release, is logged and skipped:
+        the stream goes on."""
         params = {} if after is None else {"after": str(after)}
         path = "/v1/hosts/me/control"
         async for line in self.lines(path, params=params, idle_seconds=CONTROL_IDLE_SECONDS):
-            yield ControlView.model_validate_json(line)
+            try:
+                message = ControlView.model_validate_json(line)
+            except ValidationError:
+                log.warning(
+                    "a control message this client does not read is skipped: %s", line[:200]
+                )
+                continue
+            yield message
 
     async def relay_request(self, relay_id: UUID) -> AsyncGenerator[bytes]:
         """The frames of a viewer's request the host is asked to carry to a

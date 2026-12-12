@@ -151,8 +151,9 @@ to serve the workspace of a session of theirs from their machine
   `docker exec` runs inside its container, or at the loopback of a VM of
   the cloud pool. HTTP and WebSocket both pass. The host listens on
   nothing, and carries a port only when its owner writes
-  `serves_ports = true`; otherwise each request is answered with that
-  refusal.
+  `serves_ports = true`. It then advertises `ports` as it starts, and the
+  platform asks no host that does not: a session such a host holds gets
+  no handle.
 - **Runs a tenant's MCP server for one call.** An `exec` item of the
   operation `mcp_call` names a server and one of its tools. The host
   starts the server its owner names under that name, with its

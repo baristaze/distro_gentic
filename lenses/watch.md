@@ -195,13 +195,15 @@ workspace's port; what holds an instance, and what bounds the hold.
 reverse; a port served at the API's or the portal's origin, or the
 handle passed on to the workspace; a request whose handle is missing,
 lapsed, another session's, or for another port, carried to a host; a
-host that listens, publishes the port, or passes a request to another
-port, another workspace, or its own network; a host that serves a port
-its owner's ceilings do not allow; a host's call for a relay that can
-carry nothing for longer than the deployment's idle timeout, or a relay
-that runs on after its answer's call broke; a hold with no ceiling, or
-one an archived or cancelled session keeps; a relay that widens the
-workspace's egress.
+handle minted, or a request asked, for a session whose host did not
+advertise that it serves ports; a host that listens, publishes the port,
+or passes a request to another port, another workspace, or its own
+network; a host that serves a port its owner's ceilings do not allow,
+or advertises that it serves ports when they do not; a host's call for
+a relay that can carry nothing for longer than the deployment's idle
+timeout, or a relay that runs on after its answer's call broke; a hold
+with no ceiling, or one an archived or cancelled session keeps; a relay
+that widens the workspace's egress.
 
 **Severity.** high
 

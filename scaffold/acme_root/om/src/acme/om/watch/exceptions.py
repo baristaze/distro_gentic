@@ -39,7 +39,8 @@ class PortRefused(WatchException, NotAuthenticated):
 
 class PortUnserved(WatchException, Unavailable):
     """A port no host serves now: the session's kind declares none, the
-    platform has no origin for ports, or no host holds the session's
-    workspace. A loop that prepares the workspace serves it again."""
+    platform has no origin for ports, no host holds the session's
+    workspace, or the host that holds it does not serve ports. A loop that
+    prepares the workspace on a host that does serves it again."""
 
     code = "port_unserved"

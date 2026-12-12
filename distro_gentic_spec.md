@@ -790,7 +790,8 @@ by a kind that runs in no workspace.
 
 - **A handle, minted by the API alone.** A member who may read the
   session asks the API for a handle, and the API mints one only for a
-  session whose kind declares a port. It names the session, the port,
+  session whose kind declares a port, and whose workspace a host that
+  serves ports holds. It names the session, the port,
   the viewer, and when it expires, ten minutes on. It is signed for this
   purpose alone, so a live read's handle never reaches a port, and a
   port's handle reads no stream. A member removed from the tenant is
@@ -806,7 +807,8 @@ by a kind that runs in no workspace.
 - **Refused at the gateway.** The gateway checks the handle's
   signature, then its expiry, then that it names the session the host
   name names, that the session's kind still declares the port it names,
-  and that a host holds the session's workspace. A request that fails
+  and that a host that serves ports holds the session's workspace. A
+  request that fails
   any of them is refused there: no handle, a lapsed one, another
   session's, another tenant's, or one for another port. None of its
   bytes reaches a host.
@@ -816,7 +818,9 @@ by a kind that runs in no workspace.
   as it opens every other ([Workspace Hosts](#workspace-hosts)). It
   passes the request to the declared port of that workspace alone, never
   to another port, another workspace, or its own network, and only when
-  its owner's ceilings let it serve a port at all. HTTP passes,
+  its owner's ceilings let it serve a port at all. A host says so as it
+  starts, and the platform asks no other, so a host of a release before
+  ports is never sent a request it cannot read. HTTP passes,
   and so does a WebSocket, which a dev server's live reload uses. A
   connection lasts no longer than the handle that opened it; the viewer
   opens the next with a new one. Each of the host's connections carries

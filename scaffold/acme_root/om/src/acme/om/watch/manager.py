@@ -62,7 +62,9 @@ class WatchManagerInterface(ABC):
         at. Minting it holds the session's instance past its grace until the
         handle lapses. A session the viewer cannot see is `NotFound`; one
         whose kind declares no port is `ValidationFailed`; a platform with
-        no signing key, or no origin for ports, is `Unavailable`."""
+        no signing key, or no origin for ports, is `Unavailable`, and so is
+        a session whose workspace no host that serves ports holds
+        (`PortUnserved`)."""
         ...
 
     @abstractmethod
@@ -75,7 +77,8 @@ class WatchManagerInterface(ABC):
         expiry, then that it names that session, then that the session's
         kind still declares the port it names. Any of them failing is
         `PortRefused`, as is a session gone from its tenant; no host holding
-        the session's workspace is `PortUnserved`."""
+        the session's workspace, or one that does not serve ports, is
+        `PortUnserved`."""
         ...
 
     # A product's streams, by the item a claimant holds.
