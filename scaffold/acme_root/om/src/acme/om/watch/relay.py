@@ -12,6 +12,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from acme.om.context import stageless
 from acme.om.watch.types.port import RelayAsk
 
 ASK_KIND = "watch.port_ask"
@@ -49,27 +50,35 @@ class RelayLegInterface(ABC):
 
 class PortRelayInterface(ABC):
     @abstractmethod
+    @stageless
     async def ask(self, org_id: UUID, host_id: UUID, ask: RelayAsk) -> None:
-        """Puts the ask where the host's control stream reads it, and wakes
-        that stream."""
+        """System-internal: puts the ask where the host's control stream
+        reads it, and wakes that stream. The gateway admitted the request
+        first, so no principal asks here."""
         ...
 
     @abstractmethod
+    @stageless
     async def asks(self, host_id: UUID) -> list[RelayAsk]:
-        """The asks of the host's still open, oldest first."""
+        """System-internal: the asks of the host's still open, oldest first."""
         ...
 
     @abstractmethod
+    @stageless
     async def ask_of(self, host_id: UUID, relay_id: UUID) -> RelayAsk | None:
-        """The ask of the relay, when it is the host's and still open."""
+        """System-internal: the ask of the relay, when it is the host's and
+        still open."""
         ...
 
     @abstractmethod
+    @stageless
     def leg(self, org_id: UUID, relay_id: UUID, side: Side) -> RelayLegInterface:
-        """One way of the relay, for its sender or its reader."""
+        """System-internal: one way of the relay, for its sender or its reader."""
         ...
 
     @abstractmethod
+    @stageless
     async def end(self, host_id: UUID, relay_id: UUID) -> None:
-        """Ends the relay: its ask and both its legs go at once."""
+        """System-internal: ends the relay, its ask and both its legs at
+        once."""
         ...
