@@ -60,6 +60,7 @@ from acme.services.api.services.impl.questions import QuestionStreamsImpl
 from acme.services.api.services.impl.root import build_services
 from acme.services.api.services.platform import PlatformServicesInterface
 from acme.services.api.settings import ApiSettings
+from acme.services.api.types.tenancy import RetentionView
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,7 @@ def build_platform_api(
     integrations: IntegrationsInterface,
     tenancy: TenancyOptions,
     operator: TenancyOperatorOptions,
+    retention: RetentionView,
     *,
     ports: PlatformPorts | None = None,
     platform_agents: PlatformAgents | None = None,
@@ -111,7 +113,8 @@ def build_platform_api(
     product's kinds: a deployed process reads them from its corpus root, and
     refuses to boot with none. The session runner's `comment` joins the
     catalog over the intake built here, so a kind that names it starts and
-    is messaged."""
+    is messaged. `retention` is what a deletion keeps, as the API tells a
+    client."""
     ports = ports or PlatformPorts()
     held: list[IntakeManagerInterface] = []
     streams = QuestionStreamsImpl()
@@ -239,6 +242,7 @@ def build_platform_api(
         infra,
         integrations,
         timedelta(seconds=settings.realtime_head_max_age_seconds),
+        retention,
         streams,
         intake=intake,
         agent_projects=managers.agent_projects,

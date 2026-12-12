@@ -36,7 +36,7 @@ from acme.infra.transports.container import TransportContainerImpl
 from acme.infra.transports.local import TransportLocalImpl
 from acme.infra.transports.twin import TransportNullImpl, TransportTwinImpl
 from acme.infra.transports.vm import TransportVmImpl
-from acme.infra.vms import VmsInterface
+from acme.infra.vms import BOOT_WITHIN, VmsInterface
 from acme.infra.vms.lima import VmsLimaImpl
 from acme.infra.vms.twin import VmsNullImpl, VmsTwinImpl
 
@@ -94,7 +94,7 @@ class AgentInfraSettings(BaseSettings):
     # A command a VM runs for a VM workspace, and a VM's start,
     # which may download its image and install Docker in it.
     vm_timeout_seconds: float = Field(default=120.0, gt=0)
-    vm_boot_timeout_seconds: float = Field(default=900.0, gt=0)
+    vm_boot_timeout_seconds: float = Field(default=BOOT_WITHIN.total_seconds(), gt=0)
     # A pack of a VM workspace's directory, at a snapshot: its own bound,
     # since it writes up to the snapshot's bound in the guest.
     vm_pack_timeout_seconds: float = Field(default=PACK_WITHIN.total_seconds(), gt=0)

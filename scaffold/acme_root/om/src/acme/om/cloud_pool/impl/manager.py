@@ -67,7 +67,7 @@ from acme.infra.observability import (
     CLOUD_POOL_CLAIM_WAIT_SECONDS,
     CLOUD_POOL_CLAIMS,
 )
-from acme.infra.vms import SeedsInterface, VmsInterface, VmSpec, VmState
+from acme.infra.vms import BOOT_WITHIN, SeedsInterface, VmsInterface, VmSpec, VmState
 from acme.om.agent_workspaces.placed import PlacedWorkspacesInterface
 from acme.om.base import EMPTY_UUID, OmBase, new_id, utcnow
 from acme.om.cloud_pool.exceptions import VmUnbound
@@ -170,7 +170,7 @@ class CloudPoolOptions(OmBase):
     ready_wait: timedelta = Field(default=timedelta(minutes=3), gt=timedelta(0))
     # How long a VM may take to start: a start older than this with no
     # VM running died with the process that began it.
-    boot: timedelta = Field(default=timedelta(minutes=15), gt=timedelta(0))
+    boot: timedelta = Field(default=BOOT_WITHIN, gt=timedelta(0))
     # How long a VM's host may go without a call before the sweep stops
     # its VM: it exited, or its credential was ended.
     silent: timedelta = Field(default=timedelta(minutes=15), gt=timedelta(0))
