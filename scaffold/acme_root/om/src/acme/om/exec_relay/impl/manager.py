@@ -308,6 +308,10 @@ class ExecRelayManagerImpl(ExecRelayManagerInterface):
         ctx.require(Permission.READ)
         return await self._storage.read_binding(ctx.org_id, agent_session_id)
 
+    async def hold(self, ctx: TenantContext, agent_session_id: UUID, until: datetime) -> bool:
+        ctx.require(Permission.READ)
+        return await self._storage.hold_binding(ctx.org_id, agent_session_id, until)
+
     async def ask_prepare(
         self, ctx: TenantContext, agent_session_id: UUID, spec: IsolationSpec
     ) -> bool:

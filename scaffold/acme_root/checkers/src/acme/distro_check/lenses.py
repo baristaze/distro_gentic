@@ -71,6 +71,7 @@ LENSES: dict[str, Severity] = {
     "WAT-05": "medium",
     "WAT-06": "high",
     "WAT-07": "medium",
+    "WAT-08": "high",
     "INT-01": "medium",
     "INT-02": "high",
     "INT-03": "medium",

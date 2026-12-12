@@ -8,9 +8,12 @@ host decides what a lost answer means for the item it holds."""
 
 import base64
 import hashlib
-from collections.abc import AsyncIterator, Sequence
+import logging
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from typing import Any, Literal
 from uuid import UUID
+
+from pydantic import ValidationError
 
 from acme.client.transport import Transport
 from acme.client.types.exec_relay import (
@@ -23,9 +26,16 @@ from acme.client.types.exec_relay import (
 )
 from acme.client.types.retention import CrossingKind
 
+log = logging.getLogger(__name__)
+
 CONTROL_IDLE_SECONDS = 60.0
 """How long a host's control stream waits for a line before it is taken for
 lost and opened again: the platform pings well within it."""
+
+RELAY_IDLE_SECONDS = CONTROL_IDLE_SECONDS
+"""How long a relay's fetch waits on a frame before it is taken for lost:
+the platform sends a keepalive well within it, however quiet the
+request."""
 
 
 def _declared(kind: CrossingKind, data: bytes) -> dict[str, Any]:
@@ -95,11 +105,33 @@ class ExecRelayCalls(Transport):
         """The host's control stream, opened from here and held open: each
         line as it arrives, until the platform ends it with the credential it
         was opened with. A line that does not come within
-        `CONTROL_IDLE_SECONDS` takes the stream for lost."""
+        `CONTROL_IDLE_SECONDS` takes the stream for lost. A line this client
+        does not read, as a kind of a later release, is logged and skipped:
+        the stream goes on."""
         params = {} if after is None else {"after": str(after)}
         path = "/v1/hosts/me/control"
         async for line in self.lines(path, params=params, idle_seconds=CONTROL_IDLE_SECONDS):
-            yield ControlView.model_validate_json(line)
+            try:
+                message = ControlView.model_validate_json(line)
+            except ValidationError:
+                log.warning(
+                    "a control message this client does not read is skipped: %s", line[:200]
+                )
+                continue
+            yield message
+
+    async def relay_request(self, relay_id: UUID) -> AsyncGenerator[bytes]:
+        """The frames of a viewer's request the host is asked to carry to a
+        workspace's port, as they land: fetched from here, outward."""
+        path = f"/v1/hosts/me/relays/{relay_id}"
+        async for chunk in self.chunks(path, idle_seconds=RELAY_IDLE_SECONDS):
+            yield chunk
+
+    async def answer_relay(self, relay_id: UUID, frames: AsyncIterator[bytes]) -> None:
+        """The workspace's answer to a viewer's request, its frames sent as
+        the host reads them from the port: from here, outward."""
+        path = f"/v1/hosts/me/relays/{relay_id}"
+        await self.send_chunks(path, frames, idle_seconds=RELAY_IDLE_SECONDS)
 
     async def answer_prepare(
         self,

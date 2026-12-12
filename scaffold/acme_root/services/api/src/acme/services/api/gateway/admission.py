@@ -60,6 +60,12 @@ span, and by the credential it was opened with."""
 
 UNCOUNTED_PATHS = UNBOUNDED_PATHS | STREAM_PATHS
 
+STREAM_PREFIXES = ("/v1/hosts/me/relays/",)
+"""The long-lived HTTP calls a path names by an id after its prefix: a
+host's fetch of a viewer's request to a workspace's port, and its answer
+(`realtime/port_relay.py`), each held as long as the WebSocket it carries.
+The viewer's own request is counted where it reaches the gateway."""
+
 DEADLINE_KEY = "deadline"
 """Where the admitted request's deadline rides in the scope's state, beside
 its request id, until the gateway mints the request stage from both."""
@@ -189,7 +195,11 @@ class AdmissionMiddleware:
         return self.reads if scope["method"] in READ_METHODS else self.writes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["path"] in UNCOUNTED_PATHS:
+        if (
+            scope["type"] != "http"
+            or scope["path"] in UNCOUNTED_PATHS
+            or scope["path"].startswith(STREAM_PREFIXES)
+        ):
             await self.app(scope, receive, send)
             return
         lane = self.lane_of(scope)

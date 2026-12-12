@@ -11,6 +11,8 @@ from uuid import UUID
 
 from acme.om.context import RequestContext, TenantContext
 from acme.om.hosts.types.host import ClaimantIdentity
+from acme.om.watch.relay import PortRelayInterface
+from acme.om.watch.types.port import PortAdmission
 from acme.services.api.types.agent_sessions import AgentSessionView
 from acme.services.api.types.hosts import ClaimantAppendRequest
 from acme.services.api.types.watch import (
@@ -22,12 +24,24 @@ from acme.services.api.types.watch import (
     ItemReadView,
     LivePageView,
     LiveReadView,
+    PortReadView,
 )
 
 
 class WatchServiceInterface(ABC):
     @abstractmethod
     async def open_live(self, ctx: TenantContext, agent_session_id: UUID) -> LiveReadView: ...
+
+    @abstractmethod
+    async def open_port(self, ctx: TenantContext, agent_session_id: UUID) -> PortReadView: ...
+
+    @abstractmethod
+    async def admit_port(
+        self, rctx: RequestContext, handle: str, agent_session_id: UUID
+    ) -> PortAdmission: ...
+
+    @abstractmethod
+    def port_relay(self) -> PortRelayInterface: ...
 
     @abstractmethod
     async def read_live(

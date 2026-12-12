@@ -103,7 +103,21 @@ class ExecRelayStorageMemoryImpl(MemoryStorageBase, ExecRelayStorageInterface):
                 )
             if stored is None and binding.id in self._bindings:
                 raise PreconditionFailed(f"binding {binding.id} is another session's")
+            # A hold is written apart (`hold_binding`), and a write keeps it.
+            held = None if stored is None else stored.held_until
+            binding = binding.model_copy(update={"held_until": held})
             self._put(self._bindings, org_id, binding, outbox_rows)
+
+    async def hold_binding(self, org_id: UUID, agent_session_id: UUID, until: datetime) -> bool:
+        async with self._lock:
+            stored = await self.read_binding(org_id, agent_session_id)
+            if stored is None:
+                return False
+            if stored.held_until is None or stored.held_until < until:
+                self._put(
+                    self._bindings, org_id, stored.model_copy(update={"held_until": until}), ()
+                )
+            return True
 
     async def read_binding(
         self, org_id: UUID, agent_session_id: UUID

@@ -20,6 +20,14 @@ does; a chat message counts as a person's only as
   writes and reads in groups of their own. A product's kind may name its
   claimant kind, which writes it for the item it holds, in a group per
   item, and the claimant kind that reads it there.
+- **A port's handle**: the one port a session's kind declares, reached
+  from a browser until the handle expires, at an origin of the session's
+  own. It is signed for that purpose alone, so it reads no stream, and a
+  live read's handle reaches no port ([ADR
+  2080](../../../../../docs/adr/2080-a-viewer-reaches-the-one-port-a-sessions-kind-declares-over-its-hosts-outward-connections.md)).
+- **The port relay**: a viewer's request to that port, asked of the host
+  that holds the workspace, and its frames each way, on the shared cache,
+  so any process of the gateway serves either end.
 - **The stream service's buffers**: the parts of each open stream, a
   bounded buffer per stream on the shared cache. A stream is the parts of
   one step. Nothing else: the step each adds up to is the record. The
@@ -49,6 +57,15 @@ stream.
   there is something to read.
 - **Open an item's read.** A viewer who may read the item's tenant gets
   a handle to the item's streams of one kind, as a session's.
+- **Open a port.** A viewer who may read a session whose kind declares
+  a port gets a handle that lasts ten minutes, and the session's origin
+  that carries it. While it is live, the session's instance stays past
+  its grace, an hour past the last loop at most.
+- **Reach the port.** The gateway admits a request whose handle is live
+  for that session and that port, with a host holding the workspace, and
+  refuses every other before any of it reaches a host. The host fetches
+  the request and answers over calls it opens, and passes it to that one
+  port alone.
 - **Read live.** The handle reads the session's open streams, each from
   the part after the last one the reader saw. A late viewer reads the
   buffered tail; a slow one loses the oldest parts, never the newest,

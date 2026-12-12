@@ -211,11 +211,12 @@ export interface components {
          * @description What one line of a host's control stream says.
          * @enum {string}
          */
-        ControlKind: "wake" | "ping" | "cancel" | "interrupt" | "deadline" | "revoke";
+        ControlKind: "wake" | "ping" | "cancel" | "interrupt" | "deadline" | "revoke" | "relay";
         /**
          * ControlView
          * @description One line of a host's control stream. `wake` asks it to claim now,
-         *     `ping` keeps the stream open, and the rest end the item named at once.
+         *     `ping` keeps the stream open, `relay` names a viewer's request to carry,
+         *     and the rest end the item named at once.
          */
         ControlView: {
             /** Id */
@@ -223,6 +224,7 @@ export interface components {
             /** Item Id */
             item_id?: string | null;
             kind: components["schemas"]["ControlKind"];
+            relay?: components["schemas"]["RelayAskView"] | null;
         };
         /**
          * CrossingBody
@@ -461,6 +463,43 @@ export interface components {
             /** Held */
             held: boolean;
         };
+        /**
+         * RelayAskView
+         * @description A viewer's request the host is asked to carry to the port of a
+         *     workspace it holds: it fetches the request at
+         *     `GET /v1/hosts/me/relays/{relay_id}` and answers at
+         *     `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`. Its answer
+         *     carries a keepalive each `keepalive_seconds` it carries nothing else,
+         *     as the fetch does, so no idle timeout on the way closes a quiet relay.
+         */
+        RelayAskView: {
+            /**
+             * Agent Session Id
+             * Format: uuid
+             */
+            agent_session_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Keepalive Seconds */
+            keepalive_seconds: number;
+            mode: components["schemas"]["RelayMode"];
+            /** Port */
+            port: number;
+            /**
+             * Relay Id
+             * Format: uuid
+             */
+            relay_id: string;
+        };
+        /**
+         * RelayMode
+         * @description What a viewer's request to a workspace's port is.
+         * @enum {string}
+         */
+        RelayMode: "http" | "websocket";
         /**
          * ResultRequest
          * @description How an item ended: the JSON of an exec result, in base64. It carries

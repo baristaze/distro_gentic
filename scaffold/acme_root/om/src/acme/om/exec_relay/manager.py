@@ -58,6 +58,15 @@ class ExecRelayManagerInterface(ABC):
         ...
 
     @abstractmethod
+    async def hold(self, ctx: TenantContext, agent_session_id: UUID, until: datetime) -> bool:
+        """System-internal: holds the session's instance past its kind's grace
+        until `until`, for a viewer's handle to the port its kind declares,
+        or later when a hold reaches later already. Whether a host holds the
+        session's workspace to be held. Requires the read permission, as the
+        handle it is minted beside does."""
+        ...
+
+    @abstractmethod
     async def ask_prepare(
         self, ctx: TenantContext, agent_session_id: UUID, spec: IsolationSpec
     ) -> bool:

@@ -357,6 +357,32 @@ class Transport:
                 if line.strip():
                     yield line
 
+    async def chunks(self, path: str, *, idle_seconds: float) -> AsyncIterator[bytes]:
+        """A GET held open: its bytes as they arrive, until the API ends it.
+        Bytes that do not come within `idle_seconds` take it for lost. A
+        refusal is raised as any other call's is, and nothing is retried."""
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        timeout = httpx.Timeout(self.timeout, read=idle_seconds)
+        async with self._http.stream("GET", path, headers=headers, timeout=timeout) as response:
+            if response.is_error:
+                await response.aread()
+                raise _error_of(response)
+            async for chunk in response.aiter_bytes():
+                yield chunk
+
+    async def send_chunks(
+        self, path: str, body: AsyncIterator[bytes], *, idle_seconds: float
+    ) -> None:
+        """A POST whose body is sent as it is made, held open until `body`
+        ends. A refusal is raised as any other call's is, and nothing is
+        retried: what was sent cannot be sent again."""
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        headers["Content-Type"] = "application/octet-stream"
+        timeout = httpx.Timeout(self.timeout, read=idle_seconds, write=idle_seconds)
+        response = await self._http.post(path, content=body, headers=headers, timeout=timeout)
+        if response.is_error:
+            raise _error_of(response)
+
     async def health(self) -> Health:
         """Liveness, with no credential, and the server's clock: the one
         call whose header is read, since a host's startup checks its own

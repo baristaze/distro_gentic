@@ -23,7 +23,7 @@ from store_support import local_store
 from acme.om.context import Role
 from acme.services.api.app import create_app
 from acme.services.api.container import AppContainer
-from acme.services.api.gateway.admission import STREAM_PATHS
+from acme.services.api.gateway.admission import STREAM_PATHS, STREAM_PREFIXES
 
 PDF = b"%PDF-1.7 the report"
 
@@ -154,13 +154,16 @@ async def test_no_route_takes_or_serves_a_files_bytes(
     """No route of the app carries a file's bytes, and the issued parts are
     the store's URLs, each signed for its own length. A control stream
     answers in JSON lines, one message a line, a question's route serves
-    its stream of events, and neither carries a file."""
+    its stream of events, a host's relay fetches a viewer's request as
+    frames, and none carries a file."""
     for path, operations in app.openapi()["paths"].items():
         served = {"application/json"} | (
             {"application/x-ndjson"} if path in STREAM_PATHS else set()
         )
         if path.endswith("/questions"):
             served.add("text/event-stream")
+        if path.startswith(STREAM_PREFIXES):
+            served.add("application/octet-stream")
         for method, operation in operations.items():
             body = operation.get("requestBody", {}).get("content", {})
             assert set(body) <= {"application/json"}, f"{method} {path} takes {set(body)}"

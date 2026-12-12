@@ -21,17 +21,7 @@ class ControlKind(StrEnum):
     interrupt = 'interrupt'
     deadline = 'deadline'
     revoke = 'revoke'
-
-
-class ControlView(BaseModel):
-    """
-    One line of a host's control stream. `wake` asks it to claim now,
-    `ping` keeps the stream open, and the rest end the item named at once.
-    """
-
-    id: Annotated[UUID | None, Field(title='Id')] = None
-    item_id: Annotated[UUID | None, Field(title='Item Id')] = None
-    kind: ControlKind
+    relay = 'relay'
 
 
 class ExecLeaseView(BaseModel):
@@ -146,6 +136,15 @@ class PreparedView(BaseModel):
     """
 
     held: Annotated[bool, Field(title='Held')]
+
+
+class RelayMode(StrEnum):
+    """
+    What a viewer's request to a workspace's port is.
+    """
+
+    http = 'http'
+    websocket = 'websocket'
 
 
 class Digest(RootModel[str]):
@@ -292,6 +291,24 @@ class PartsRequest(BaseModel):
     ]
 
 
+class RelayAskView(BaseModel):
+    """
+    A viewer's request the host is asked to carry to the port of a
+    workspace it holds: it fetches the request at
+    `GET /v1/hosts/me/relays/{relay_id}` and answers at
+    `POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`. Its answer
+    carries a keepalive each `keepalive_seconds` it carries nothing else,
+    as the fetch does, so no idle timeout on the way closes a quiet relay.
+    """
+
+    agent_session_id: Annotated[UUID, Field(title='Agent Session Id')]
+    expires_at: Annotated[AwareDatetime, Field(title='Expires At')]
+    keepalive_seconds: Annotated[float, Field(gt=0.0, title='Keepalive Seconds')]
+    mode: RelayMode
+    port: Annotated[int, Field(title='Port')]
+    relay_id: Annotated[UUID, Field(title='Relay Id')]
+
+
 class ResultRequest(BaseModel):
     """
     How an item ended: the JSON of an exec result, in base64. It carries
@@ -305,3 +322,16 @@ class ResultRequest(BaseModel):
     )
     crossing: CrossingBody
     data: Annotated[str, Field(max_length=179210, title='Data')]
+
+
+class ControlView(BaseModel):
+    """
+    One line of a host's control stream. `wake` asks it to claim now,
+    `ping` keeps the stream open, `relay` names a viewer's request to carry,
+    and the rest end the item named at once.
+    """
+
+    id: Annotated[UUID | None, Field(title='Id')] = None
+    item_id: Annotated[UUID | None, Field(title='Item Id')] = None
+    kind: ControlKind
+    relay: RelayAskView | None = None

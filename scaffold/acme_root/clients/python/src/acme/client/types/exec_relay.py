@@ -13,6 +13,8 @@ from acme.client.schema.exec_relay import (
     IssuedObjectView,
     OutputStream,
     PreparedView,
+    RelayAskView,
+    RelayMode,
 )
 
 __all__ = [
@@ -27,4 +29,6 @@ __all__ = [
     "IssuedObjectView",
     "OutputStream",
     "PreparedView",
+    "RelayAskView",
+    "RelayMode",
 ]

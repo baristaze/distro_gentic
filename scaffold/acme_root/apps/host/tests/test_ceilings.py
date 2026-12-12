@@ -55,7 +55,8 @@ def test_the_owners_file_is_read_and_a_missing_one_starts_nothing(tmp_path: Path
         load(path)
     path.write_text(
         f'agent_projects = ["{AGENT_PROJECT}"]\nmin_isolation = "vm"\negress = "open"\n'
-        'readable = ["/srv/work/"]\npeople_commands = true\nitems_at_once = 8\n'
+        'readable = ["/srv/work/"]\npeople_commands = true\nserves_ports = true\n'
+        "items_at_once = 8\n"
     )
     assert load(path) == Ceilings(
         agent_projects=frozenset({AGENT_PROJECT}),
@@ -63,16 +64,19 @@ def test_the_owners_file_is_read_and_a_missing_one_starts_nothing(tmp_path: Path
         egress=None,
         readable=("/srv/work",),
         people_commands=True,
+        serves_ports=True,
         items_at_once=8,
     )
     path.write_text('agent_projects = "all"\n')
     assert load(path) == Ceilings(agent_projects=None)
+    assert not load(path).serves_ports, "a host serves no port its owner did not write"
     for wrong in (
         'readable = ["srv"]\n',
         'min_isolation = "none"\n',
         "lanes = []\n",
         "items_at_once = 0\n",
         "items_at_once = true\n",
+        'serves_ports = "yes"\n',
     ):
         path.write_text(wrong)
         with pytest.raises(BadSetting):

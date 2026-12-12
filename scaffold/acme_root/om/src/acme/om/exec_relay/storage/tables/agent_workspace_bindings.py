@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Index
@@ -26,4 +27,5 @@ class AgentWorkspaceBindings(IdentifiableMixin, TrackableMixin, Base):
     host_name: Mapped[str]
     location: Mapped[str]
     instance_of: Mapped[UUID | None]
+    held_until: Mapped[datetime | None]
     version: Mapped[int]

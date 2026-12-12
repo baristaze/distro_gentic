@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import binascii
+import contextlib
 import logging
 import random
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -13,6 +14,7 @@ from pydantic import ValidationError
 from acme.infra.exceptions import InfraException
 from acme.infra.topics import (
     EntityChangedPayload,
+    StreamAppendedPayload,
     TopicPayload,
     Topics,
     TopicsInterface,
@@ -34,6 +36,7 @@ from acme.om.hosts.types.host import HostIdentity
 from acme.om.placement.rules import host_lane, pool_lane
 from acme.om.placement.types.work import ExecPayload
 from acme.om.retention.crossing import Crossing
+from acme.om.watch.relay import ASK_KIND, PortRelayInterface
 from acme.om.work.types.work_item import WorkItem
 from acme.services.api.services.exec_relay import ExecRelayServiceInterface
 from acme.services.api.types.exec_relay import (
@@ -51,6 +54,8 @@ from acme.services.api.types.exec_relay import (
     PartsRequest,
     PreparedView,
     PrepareRequest,
+    RelayAskView,
+    RelayMode,
     ResultRequest,
     SnapshotRequest,
     UploadRequest,
@@ -81,7 +86,10 @@ def crossing_of(body: CrossingBody) -> Crossing:
 
 class ExecRelayServiceImpl(ExecRelayServiceInterface):
     """`poll` is how long the control stream waits for a wake before it
-    reads the host's control messages again and pings. `spacing` is the
+    reads the host's control messages again and pings, and how long either
+    of a relay's two calls carries nothing before it carries a keepalive:
+    well within the load balancer's idle timeout
+    (`deployment/realtime-timeouts.json`). `spacing` is the
     least time between two of its reads, however many wakes come: the wakes
     within it are answered by one read."""
 
@@ -90,6 +98,7 @@ class ExecRelayServiceImpl(ExecRelayServiceInterface):
         relay: ExecRelayManagerInterface,
         topics: TopicsInterface,
         *,
+        ports: PortRelayInterface | None = None,
         poll: timedelta = timedelta(seconds=5),
         spacing: timedelta = timedelta(seconds=1),
         clock: Callable[[], datetime] = utcnow,
@@ -98,11 +107,39 @@ class ExecRelayServiceImpl(ExecRelayServiceInterface):
     ) -> None:
         self._relay = relay
         self._topics = topics
+        self._ports = ports
         self._poll = poll
         self._spacing = spacing
         self._clock = clock
         self._sleep = sleep
         self._jitter = jitter
+
+    @property
+    def keepalive(self) -> timedelta:
+        return self._poll
+
+    async def _asks(self, host: HostIdentity, told: set[UUID]) -> list[RelayAskView]:
+        """The viewer's requests asked of the host that this stream has not
+        told it of yet; the host carries each once, whichever stream told
+        it."""
+        if self._ports is None:
+            return []
+        fresh: list[RelayAskView] = []
+        for ask in await self._ports.asks(host.host_id):
+            if ask.relay_id in told or ask.expires_at <= self._clock():
+                continue
+            told.add(ask.relay_id)
+            fresh.append(
+                RelayAskView(
+                    relay_id=ask.relay_id,
+                    agent_session_id=ask.agent_session_id,
+                    port=ask.port,
+                    mode=RelayMode(ask.mode.value),
+                    expires_at=ask.expires_at,
+                    keepalive_seconds=self._poll.total_seconds(),
+                )
+            )
+        return fresh
 
     async def detail(
         self, rctx: RequestContext, host: HostIdentity, item_id: UUID
@@ -253,11 +290,27 @@ class ExecRelayServiceImpl(ExecRelayServiceInterface):
             ):
                 woken.set()
 
+        # A viewer's request waits on the host at once: its ask wakes the
+        # stream past the spacing that holds the reads of its controls.
+        asked = asyncio.Event()
+        told: set[UUID] = set()
+
+        async def on_ask(payload: TopicPayload) -> None:
+            if (
+                isinstance(payload, StreamAppendedPayload)
+                and payload.kind == ASK_KIND
+                and payload.group == host.host_id
+            ):
+                asked.set()
+                woken.set()
+
         consumer = f"host-control:{host.host_id}"
         unsubscribes = [
             self._topics.subscribe(Topics.WORK_AVAILABLE, consumer, on_work),
             self._topics.subscribe(Topics.ENTITY_CHANGED, consumer, on_change),
         ]
+        if self._ports is not None:
+            unsubscribes.append(self._topics.subscribe(Topics.STREAM_APPENDED, consumer, on_ask))
         try:
             # A host that opens its stream claims at once: a wake it missed
             # while it was away is not lost.
@@ -267,6 +320,9 @@ class ExecRelayServiceImpl(ExecRelayServiceInterface):
             span = STREAM_SPAN * (1 - SPAN_JITTER * self._jitter())
             while True:
                 read = self._clock()
+                asked.clear()
+                for ask in await self._asks(host, told):
+                    yield ControlView(kind=ControlKind.RELAY, relay=ask)
                 for control in await self._relay.controls(rctx, host, last):
                     last = control.id
                     yield ControlView(
@@ -287,10 +343,14 @@ class ExecRelayServiceImpl(ExecRelayServiceInterface):
                     await asyncio.wait_for(woken.wait(), wait.total_seconds())
                 except TimeoutError:
                     yield ControlView(kind=ControlKind.PING)
-                # A burst of wakes is one read, not a read each.
+                # A burst of wakes is one read, not a read each; a viewer's
+                # request that lands meanwhile cuts the spacing short.
                 rest = read + self._spacing - self._clock()
-                if rest > timedelta(0):
+                if rest > timedelta(0) and self._ports is None:
                     await self._sleep(rest.total_seconds())
+                elif rest > timedelta(0) and not asked.is_set():
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(asked.wait(), rest.total_seconds())
                 woken.clear()
         finally:
             for unsubscribe in unsubscribes:

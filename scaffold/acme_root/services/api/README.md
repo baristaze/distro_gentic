@@ -26,7 +26,13 @@ A request passes four layers, each in its own folder under
 - **Realtime** (`realtime/`). The socket, its ticket, its bounded send
   lanes, and the recheck that closes it when its credential ends; and a
   host's control stream, which ends after a minute and is opened again
-  with the host's credential as it is then.
+  with the host's credential as it is then; and the host's fetch and
+  answer of a viewer's request to a workspace's port.
+- **A session's own origin** (`gateway/ports.py`). Where the settings
+  name an origin for ports, the served app (`main.served_app`) matches a
+  request whose host name is a session's id under it ahead of every
+  route, admits it by its port's handle, and relays it to the host that
+  holds the workspace (ADR 2080). The API answers no other call there.
 
 `container.py` builds everything once per process, `app.py` assembles the
 app, and `main.py` is the `acme-api` command, whose subcommands are
@@ -98,8 +104,9 @@ route are in no document:
   request is refused at once with a 503 and a `Retry-After`, so a
   saturated process answers and says why instead of queueing work it
   cannot start. Admission fails closed and is counted in the process's
-  own memory. A socket and a host's control stream are not counted:
-  each is held open for as long as its subscriber wants it.
+  own memory. A socket, a host's control stream, and a host's fetch and
+  answer of a relay are not counted: each is held open for as long as
+  its subscriber wants it.
 - **A holder's calls.** A route that keeps or settles what its caller
   holds carries `HOLDER_CALL` in its dependencies: the lease's renewal
   and its release; a host's beat, an exec item's renewal and its result,

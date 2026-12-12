@@ -47,6 +47,8 @@ HOST_ROUTES = {
     ("POST", "/v1/hosts/me/workspaces/{item_id}/released"),
     ("POST", "/v1/hosts/me/workspaces/{item_id}/snapshot"),
     ("GET", "/v1/hosts/me/control"),
+    ("GET", "/v1/hosts/me/relays/{relay_id}"),
+    ("POST", "/v1/hosts/me/relays/{relay_id}"),
 }
 """Every call a host makes once it is enrolled: each one a request it opens
 from inside its wall."""
@@ -129,7 +131,7 @@ async def test_the_relays_routes_take_the_hosts_credential_and_nothing_else(
     enrollment = await a_token(client, owner, await a_pool(client, owner, "b"))
     person = owner["Authorization"].removeprefix("Bearer ")
     for method, path in sorted(HOST_ROUTES):
-        url = path.replace("{item_id}", str(item_id))
+        url = path.replace("{item_id}", str(item_id)).replace("{relay_id}", str(item_id))
         for headers in ({"X-App": "api"}, bearer(person), bearer(enrollment)):
             refused = await client.request(method, url, headers=headers, json={})
             assert refused.status_code == 401, (method, url, refused.text)

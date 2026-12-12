@@ -481,6 +481,42 @@
         ],
         "title": "PartKind",
         "type": "string"
+      },
+      "PortReadView": {
+        "description": "A handle to the port the session's kind declares until `expires_at`,\nand `url`, the session's own origin, which carries it. A browser opens\n`url`; the gateway trades the handle for a cookie on that origin alone,\nand the viewer asks for a new handle before this one lapses.",
+        "properties": {
+          "agent_session_id": {
+            "format": "uuid",
+            "title": "Agent Session Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "handle": {
+            "title": "Handle",
+            "type": "string"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_session_id",
+          "port",
+          "handle",
+          "url",
+          "expires_at"
+        ],
+        "title": "PortReadView",
+        "type": "object"
       }
     }
   },
@@ -1004,6 +1040,269 @@
           }
         },
         "summary": "Open Live",
+        "tags": [
+          "watch"
+        ]
+      }
+    },
+    "/v1/agent-sessions/{agent_session_id}/port": {
+      "post": {
+        "description": "A handle to the port the session's kind declares, and the session's\nown origin that carries it, for a viewer who may read the session. It\nholds the session's instance until it lapses.",
+        "operationId": "open_port",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-app",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-App"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-app-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-App-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortReadView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "common.json#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Open Port",
+        "tags": [
+          "watch"
+        ]
+      }
+    },
+    "/v1/hosts/me/relays/{relay_id}": {
+      "get": {
+        "description": "The viewer's request's frames, as they land: an HTTP request's head,\nbody, and end; a WebSocket's head, then its messages, until a close. A\nkeepalive goes between them whenever none lands for the spacing.",
+        "operationId": "fetch_relay",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relay_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Relay Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-app",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-App"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-app-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-App-Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "common.json#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fetch Relay",
+        "tags": [
+          "watch"
+        ]
+      },
+      "post": {
+        "description": "The workspace's answer, in frames, as the host reads them from the\nport: sent on to the viewer as each lands, every keepalive dropped.",
+        "operationId": "answer_relay",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relay_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Relay Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-app",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-App"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-app-version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-App-Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "common.json#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Relay",
         "tags": [
           "watch"
         ]

@@ -110,6 +110,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent-sessions/{agent_session_id}/port": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Port
+         * @description A handle to the port the session's kind declares, and the session's
+         *     own origin that carries it, for a viewer who may read the session. It
+         *     holds the session's instance until it lapses.
+         */
+        post: operations["open_port"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hosts/me/relays/{relay_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch Relay
+         * @description The viewer's request's frames, as they land: an HTTP request's head,
+         *     body, and end; a WebSocket's head, then its messages, until a close. A
+         *     keepalive goes between them whenever none lands for the spacing.
+         */
+        get: operations["fetch_relay"];
+        put?: never;
+        /**
+         * Answer Relay
+         * @description The workspace's answer, in frames, as the host reads them from the
+         *     port: sent on to the viewer as each lands, every keepalive dropped.
+         */
+        post: operations["answer_relay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/live": {
         parameters: {
             query?: never;
@@ -422,6 +471,31 @@ export interface components {
          * @enum {string}
          */
         PartKind: "text" | "thinking" | "tool_input" | "tool_output";
+        /**
+         * PortReadView
+         * @description A handle to the port the session's kind declares until `expires_at`,
+         *     and `url`, the session's own origin, which carries it. A browser opens
+         *     `url`; the gateway trades the handle for a cookie on that origin alone,
+         *     and the viewer asks for a new handle before this one lapses.
+         */
+        PortReadView: {
+            /**
+             * Agent Session Id
+             * Format: uuid
+             */
+            agent_session_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Handle */
+            handle: string;
+            /** Port */
+            port: number;
+            /** Url */
+            url: string;
+        };
         /**
          * ParkReason
          * @description Why a loop waits, and so what clears it.
@@ -751,6 +825,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LiveReadView"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_port: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-app"?: string | null;
+                "x-app-version"?: string | null;
+            };
+            path: {
+                agent_session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortReadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fetch_relay: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-app"?: string | null;
+                "x-app-version"?: string | null;
+            };
+            path: {
+                relay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_relay: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-app"?: string | null;
+                "x-app-version"?: string | null;
+            };
+            path: {
+                relay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

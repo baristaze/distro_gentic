@@ -1,7 +1,7 @@
 """The whole API in-process behind a host: the app runs inside its lifespan,
 and the host's client reaches it through a transport that streams each
-answer as the app sends it, as a server does, and stamps its `Date`, as the
-server in front of it does."""
+request's body and each answer as they are sent, as a server does, and
+stamps its `Date`, as the server in front of it does."""
 
 import asyncio
 import json
@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from email.utils import format_datetime
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -25,6 +26,7 @@ from acme.apps.host.config import Settings
 from acme.apps.host.exec_relay import ExecutorRelayImpl
 from acme.apps.host.main import host_transports, host_workspaces
 from acme.apps.host.mcp import HostServers
+from acme.apps.host.ports import PortsRelayImpl
 from acme.apps.host.probe import Probe, Probes, platform_and_clock
 from acme.client.client import ApiClient
 from acme.client.types.hosts import IsolationMode
@@ -42,12 +44,14 @@ from acme.om.agents.types.kind import AgentKind
 from acme.om.base import new_id, utcnow
 from acme.om.context import TenantContext
 from acme.om.hosts.types.pool import HostPool
+from acme.om.platform_root import PlatformPorts
 from acme.om.storage.impl.postgres import StoragePostgresImpl
 from acme.om.storage.root import StorageInterface
 from acme.om.storage.settings import MigrationSettings
 from acme.om.tools.tool import ToolInterface
 from acme.services.api.app import create_app
 from acme.services.api.container import AppContainer
+from acme.services.api.gateway.ports import with_ports
 
 from contracts.tools import stand_ins
 
@@ -62,7 +66,7 @@ class Streamed(httpx.AsyncBaseTransport):
         self._app = app
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        body = b"".join([chunk async for chunk in request.stream])  # type: ignore[union-attr]
+        body = aiter(request.stream)  # type: ignore[arg-type]
         scope = {
             "type": "http",
             "asgi": {"version": "3.0"},
@@ -82,13 +86,17 @@ class Streamed(httpx.AsyncBaseTransport):
             asyncio.get_running_loop().create_future()
         )
         gone = asyncio.Event()
-        asked = False
+        read = False
 
         async def receive() -> dict[str, object]:
-            nonlocal asked
-            if not asked:
-                asked = True
-                return {"type": "http.request", "body": body, "more_body": False}
+            # The body a part at a time, as the client sends it.
+            nonlocal read
+            if not read:
+                try:
+                    return {"type": "http.request", "body": await anext(body), "more_body": True}
+                except StopAsyncIteration:
+                    read = True
+                    return {"type": "http.request", "body": b"", "more_body": False}
             await gone.wait()
             return {"type": "http.disconnect"}
 
@@ -211,6 +219,8 @@ class Stack:
     store: httpx.AsyncBaseTransport | None = None
     # The address the owner signs in with.
     email: str = ""
+    # The app itself, for a case that drives a WebSocket into it.
+    app: FastAPI | None = None
 
     def client(self, token: str | None) -> ApiClient:
         return ApiClient(
@@ -258,10 +268,15 @@ async def stack(
     agent_kinds: tuple[AgentKind, ...] = (),
     tools: tuple[ToolInterface, ...] = SESSION_TOOLS,
     environment: str = "test",
+    ports: PlatformPorts | None = None,
+    **settings: Any,
 ) -> AsyncIterator[Stack]:
     """Over the memory storage, or over `storage`, where a tenant of its own
     is bootstrapped under a fresh slug, and over the local infra or `infra`,
-    running `agent_kinds` and `tools`, as a stack of `environment` does."""
+    running `agent_kinds` and `tools`, or the product's `ports`, as a stack
+    of `environment` does, with the API's `settings` a case names. The app
+    is the one the API process serves, each session's origin ahead of its
+    routes when the settings name an origin for ports."""
     container = build_container(
         tmp_path,
         storage,
@@ -269,8 +284,10 @@ async def stack(
         infra=infra,
         agent_kinds=agent_kinds,
         environment=environment,
+        ports=ports,
+        **settings,
     )
-    app: FastAPI = create_app(container)
+    app: FastAPI = with_ports(create_app(container))
     async with app.router.lifespan_context(app):
         slug = "ajax" if storage is None else f"ajax-{new_id().hex[-8:]}"
         email = "ann@example.test" if storage is None else f"ann-{slug}@example.test"
@@ -284,7 +301,14 @@ async def stack(
             if isinstance(buckets, BucketsLocalImpl)
             else None
         )
-        yield Stack(container=container, transport=transport, owner=owner, store=store, email=email)
+        yield Stack(
+            container=container,
+            transport=transport,
+            owner=owner,
+            store=store,
+            email=email,
+            app=app,
+        )
 
 
 def postgres() -> StoragePostgresImpl:
@@ -340,17 +364,25 @@ async def image_pulled(settings: Settings) -> None:
     assert pulled.ok, pulled.reason()
 
 
-async def container_host(api: Stack, pool_id: UUID, where: Path) -> HostAgent:
+async def container_host(
+    api: Stack, pool_id: UUID, where: Path, *, serves_ports: bool = False
+) -> HostAgent:
     """A host of the pool as the host's `main` wires one: a container per
     workspace on the local Docker, of the default image, pulled before it
-    starts. Its ceilings take any agent project, and let nothing leave."""
+    starts. Its ceilings take any agent project, let nothing leave, and
+    serve its workspaces' ports when the case says so."""
     settings = api.settings(where / "home", None)
     await image_pulled(settings)
     return await started_host(
         api,
         pool_id,
         settings,
-        Ceilings(agent_projects=None, min_isolation=IsolationMode.container, egress=frozenset()),
+        Ceilings(
+            agent_projects=None,
+            min_isolation=IsolationMode.container,
+            egress=frozenset(),
+            serves_ports=serves_ports,
+        ),
         IsolationMode.container,
         host_transports(settings),
         host_workspaces(settings),
@@ -384,6 +416,7 @@ async def started_host(
         probes(mode),
         api.client,
         executor,
+        ports=PortsRelayImpl(lambda: agents[0].client(), workspaces, serves=ceilings.serves_ports),
     )
     agents.append(host)
     await host.start()

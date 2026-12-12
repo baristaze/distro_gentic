@@ -47,6 +47,16 @@ async def test_a_host_advertises_only_the_modes_it_probed(api: Stack) -> None:
     assert failed == {"vm", "directory"}
 
 
+async def test_a_host_advertises_ports_only_when_its_owners_ceilings_serve_them(
+    api: Stack,
+) -> None:
+    async with api.client(None) as client:
+        serving = await startup(probes(IsolationMode.container), client, 60, serves_ports=True)
+        not_serving = await startup(probes(IsolationMode.container), client, 60)
+    assert serving.advertisement.model_dump(mode="json")["capabilities"] == ["git", "ports"]
+    assert not_serving.advertisement.model_dump(mode="json")["capabilities"] == ["git"]
+
+
 async def test_a_host_that_probed_no_mode_advertises_none(api: Stack) -> None:
     async with api.client(None) as client:
         probed = await startup(probes(), client, 60)

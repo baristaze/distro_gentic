@@ -39,6 +39,7 @@ CROSS_TENANT_CASES: frozenset[str] = frozenset(
         "read_controls",
         "write_binding",
         "read_binding",
+        "hold_binding",
         "purge_agent_session",
         "purge_tenant",
     }
@@ -273,6 +274,22 @@ class ExecRelayStorageContract:
         with pytest.raises(PreconditionFailed):
             await storage.write_binding(other, binding.model_copy(update={"version": 2}), 1, ())
         assert await storage.read_binding(org, session) == binding
+
+    async def test_a_hold_lands_on_its_tenants_binding_alone_and_only_ever_later(
+        self, storage: ExecRelayStorageInterface
+    ) -> None:
+        org, other, session = new_id(), new_id(), new_id()
+        binding = make_binding(session)
+        await storage.write_binding(org, binding, 0, ())
+        until = utcnow() + timedelta(minutes=10)
+        assert await storage.hold_binding(other, session, until) is False
+        assert await storage.read_binding(org, session) == binding
+        assert await storage.hold_binding(org, session, until) is True
+        await storage.hold_binding(org, session, until - timedelta(minutes=5))
+        held = await storage.read_binding(org, session)
+        assert held is not None and held.held_until == until
+        assert held.version == binding.version
+        assert await storage.hold_binding(org, new_id(), until) is False
 
     async def test_bindings_are_read_across_tenants_in_id_order_a_page_at_a_time(
         self, storage: ExecRelayStorageInterface

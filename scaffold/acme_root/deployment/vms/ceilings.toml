@@ -7,4 +7,7 @@ min_isolation = "vm"
 egress = "open"
 readable = ["/"]
 people_commands = true
+# A viewer with a live handle reaches the one port the session's kind
+# declares, over the connections the host opens.
+serves_ports = true
 items_at_once = 8

@@ -85,6 +85,13 @@ class ExecRelayStorageInterface(ABC):
     ) -> AgentWorkspaceBinding | None: ...
 
     @abstractmethod
+    async def hold_binding(self, org_id: UUID, agent_session_id: UUID, until: datetime) -> bool:
+        """Holds the session's binding until `until`, or later when it is held
+        later already, apart from its version, so no write of the binding
+        races it. Whether the session has a binding."""
+        ...
+
+    @abstractmethod
     @tenantless
     async def read_bindings(
         self, after: UUID | None, limit: int
