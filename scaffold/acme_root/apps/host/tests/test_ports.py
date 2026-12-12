@@ -513,6 +513,39 @@ async def test_a_host_whose_owner_serves_no_port_answers_so_and_dials_nothing(
     listening.cancel()
 
 
+async def test_the_query_reaches_the_workspace_byte_for_byte_but_the_handle(
+    api: Stack,
+    tmp_path: Path,
+    served: tuple[Workspace, int],
+) -> None:
+    """A dev server reads a bare flag apart from an empty value, and a slash
+    apart from its escape: the gateway takes the handle's pair out of the
+    query, and passes every other byte as the viewer sent it."""
+    workspace, _ = served
+    owner = api.owner
+    host, provider, pool_id = await a_host(api, tmp_path)
+    mine = await a_session(api, owner)
+    await held_on(api, host, provider, pool_id, owner, mine)
+    listening = asyncio.ensure_future(host.listen())
+    handle = (await api.container.services.get_watch_service().open_port(owner, mine)).handle
+    queries = (
+        "vue&type=style&index=0&lang.css",
+        "worker",
+        "worker_file&type=module",
+        "import&url=/src/main.ts&t=1&&",
+    )
+
+    async with httpx.AsyncClient(transport=api.transport) as viewer:
+        first = await viewer.get(f"{origin_of(mine)}/App.vue?vue&{PORT_HANDLE}={handle}&lang.css")
+        assert first.status_code == 303, first.text
+        assert first.headers["location"] == "/App.vue?vue&lang.css"
+        for query in queries:
+            page = await viewer.get(f"{origin_of(mine)}/module.js?{query}")
+            assert page.status_code == 200, page.text
+            assert workspace.seen[-1]["query"] == query
+    listening.cancel()
+
+
 async def a_relayed_socket(
     api: Stack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, balancer: Balancer
 ) -> tuple[HostAgent, Viewer, asyncio.Future[None]]:

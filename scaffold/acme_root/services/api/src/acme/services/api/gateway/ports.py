@@ -26,7 +26,7 @@ from collections.abc import Iterable
 from datetime import timedelta
 from http.cookies import CookieError, SimpleCookie
 from typing import Any
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import parse_qsl, unquote_plus
 from uuid import UUID
 
 from fastapi import FastAPI
@@ -130,11 +130,19 @@ def _query(scope: Scope) -> list[tuple[str, str]]:
 
 
 def _target(scope: Scope) -> str:
-    """The path and the query the workspace's server reads: the handle taken
-    out."""
-    rest = [(key, value) for key, value in _query(scope) if key != PORT_HANDLE]
+    """The path and the query the workspace's server reads, byte for byte as
+    the viewer sent them, with only the handle's pairs taken out: a dev
+    server reads a bare flag, such as `?worker`, apart from `?worker=`."""
+    query = scope["query_string"].decode("latin-1")
+    kept = [pair for pair in query.split("&") if _name(pair) != PORT_HANDLE] if query else []
     path = scope.get("raw_path", scope["path"].encode()).decode("latin-1") or "/"
-    return path + ("?" + urlencode(rest) if rest else "")
+    return path + ("?" + "&".join(kept) if kept else "")
+
+
+def _name(pair: str) -> str:
+    """A query pair's name, decoded as `parse_qsl` reads it, so the pair the
+    handle is read from is the pair taken out."""
+    return unquote_plus(pair.partition("=")[0])
 
 
 def _cookies(scope: Scope) -> tuple[list[str], str | None]:
