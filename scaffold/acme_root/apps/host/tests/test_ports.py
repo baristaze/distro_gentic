@@ -131,9 +131,11 @@ async def a_session(api: Stack, owner: TenantContext, kind: str = KIND.name) -> 
     return session.id
 
 
-async def a_host(api: Stack, tmp_path: Path) -> tuple[HostAgent, AgentWorkspaceHostImpl, UUID]:
-    """A host of a pool that serves its workspaces' ports, a directory each,
-    started, and the pool."""
+async def a_host(
+    api: Stack, tmp_path: Path, *, serves_ports: bool = True
+) -> tuple[HostAgent, AgentWorkspaceHostImpl, UUID]:
+    """A host of a pool that serves its workspaces' ports, unless the case
+    says not, a directory each, started, and the pool."""
     pool = await api.pool("pool-a")
     root = tmp_path / "host" / "workspaces"
     provider = AgentWorkspaceHostImpl(root)
@@ -149,7 +151,7 @@ async def a_host(api: Stack, tmp_path: Path) -> tuple[HostAgent, AgentWorkspaceH
             min_isolation=IsolationMode.directory,
             egress=None,
             readable=(str(root),),
-            serves_ports=True,
+            serves_ports=serves_ports,
         ),
         IsolationMode.directory,
         {ProviderMode.HOST: transport},
@@ -400,4 +402,33 @@ async def test_a_live_handle_reaches_the_port_http_and_websocket_and_the_host_ne
     assert len(workspace.seen) == 3
     await host.ports.idle()
     assert listened.opened == [], "the host opens no listening socket"
+    listening.cancel()
+
+
+async def test_a_host_whose_owner_serves_no_port_answers_so_and_dials_nothing(
+    api: Stack,
+    tmp_path: Path,
+    served: tuple[Workspace, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, _ = served
+    owner = api.owner
+    host, provider, pool_id = await a_host(api, tmp_path, serves_ports=False)
+    mine = await a_session(api, owner)
+    await held_on(api, host, provider, pool_id, owner, mine)
+    dialed: list[int] = []
+
+    async def dial(mode: ProviderMode, location: str, port: int) -> None:
+        dialed.append(port)
+
+    monkeypatch.setattr(host.ports, "_dial", dial)
+    listening = asyncio.ensure_future(host.listen())
+    handle = (await api.container.services.get_watch_service().open_port(owner, mine)).handle
+
+    async with httpx.AsyncClient(transport=api.transport, base_url=origin_of(mine)) as viewer:
+        page = await viewer.get("/", headers={"cookie": f"{PORT_HANDLE}={handle}"})
+    assert page.status_code == 502, page.text
+    assert "lets it serve no port" in page.text
+    await host.ports.idle()
+    assert dialed == [] and workspace.seen == [], "nothing reaches the workspace"
     listening.cancel()
