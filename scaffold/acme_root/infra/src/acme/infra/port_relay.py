@@ -16,8 +16,6 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from acme.infra.exceptions import InfraException
-
 
 class FrameKind(bytes, Enum):
     HEAD = b"H"  # a request's or an answer's head, as JSON
@@ -39,11 +37,9 @@ _SIZE = struct.Struct(">I")
 _KINDS = {kind.value: kind for kind in FrameKind}
 
 
-class RelayBroken(InfraException):
+class RelayBroken(Exception):
     """A frame no side sent as the wire says: the relay ends, and its
     viewer's request with it."""
-
-    code = "relay_broken"
 
 
 class RequestHead(BaseModel):

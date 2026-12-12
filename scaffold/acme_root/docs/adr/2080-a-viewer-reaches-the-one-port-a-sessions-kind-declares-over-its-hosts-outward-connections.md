@@ -87,3 +87,7 @@ cancelled, takes no grace and no hold.
 - A port's grant names its tenant: the gateway reads it off the handle
   before it knows one, so the grant is an entity with no tenant of its
   reader's (OM-02's `tenantless`).
+- A broken frame ends one relay where its two ends meet and is never a
+  response, so it is the wire's own error (DEL-18's exception). A leg is
+  the relay's private view of one way, made per request, never a
+  dependency a root wires (CON-03's exception).

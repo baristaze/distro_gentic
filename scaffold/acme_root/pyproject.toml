@@ -226,6 +226,23 @@ path = "services/api/src/acme/services/api/gateway/ports.py"
 adr = "docs/adr/2080-a-viewer-reaches-the-one-port-a-sessions-kind-declares-over-its-hosts-outward-connections.md"
 reason = "a relayed socket's two directions run as tasks of the request that holds it, cancelled when it ends"
 
+# A broken frame ends one relay where its two ends meet, the gateway's
+# route and the host's call, and is never a response a boundary
+# translates (ADR 2080).
+[[tool.arch-check.exception]]
+rule = "DEL-18"
+path = "infra/src/acme/infra/port_relay.py"
+adr = "docs/adr/2080-a-viewer-reaches-the-one-port-a-sessions-kind-declares-over-its-hosts-outward-connections.md"
+reason = "the wire's own error ends one relay where its ends meet; no response carries it"
+
+# A leg is the relay's view of one way, made per request with its sender's
+# and its reader's count; no root wires one (ADR 2080).
+[[tool.arch-check.exception]]
+rule = "CON-03"
+path = "om/src/acme/om/watch/impl/relay.py"
+adr = "docs/adr/2080-a-viewer-reaches-the-one-port-a-sessions-kind-declares-over-its-hosts-outward-connections.md"
+reason = "a leg is the relay impl's private view of one way, made per request, never a dependency a root wires"
+
 # The root's hooks wire: the engine's root hands each hook what it built so
 # far, and an impl of them builds the impls a layer above adds, as a root
 # does.

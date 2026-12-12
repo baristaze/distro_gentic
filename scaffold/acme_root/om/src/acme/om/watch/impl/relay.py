@@ -99,7 +99,7 @@ class PortRelayImpl(PortRelayInterface):
         return None
 
     def leg(self, org_id: UUID, relay_id: UUID, side: Side) -> RelayLegInterface:
-        return RelayLegImpl(self, org_id, relay_id, side)
+        return _Leg(self, org_id, relay_id, side)
 
     async def end(self, host_id: UUID, relay_id: UUID) -> None:
         for side in Side:
@@ -107,9 +107,7 @@ class PortRelayImpl(PortRelayInterface):
         await self._streams.end(host_id, relay_id)
 
     async def _append(self, org_id: UUID, relay_id: UUID, side: Side, n: int, frame: bytes) -> None:
-        await self._streams.append(
-            relay_id, LEG_STREAMS[side], [(n, frame)], self._leg_bounds
-        )
+        await self._streams.append(relay_id, LEG_STREAMS[side], [(n, frame)], self._leg_bounds)
         await self._wake(org_id, f"{LEG_KIND}.{side.value}", relay_id)
 
     async def _read(self, relay_id: UUID, side: Side, after: int) -> tuple[int, list[bytes]]:
@@ -155,7 +153,7 @@ class PortRelayImpl(PortRelayInterface):
                 woken.set()
 
 
-class RelayLegImpl(RelayLegInterface):
+class _Leg(RelayLegInterface):
     def __init__(self, relay: PortRelayImpl, org_id: UUID, relay_id: UUID, side: Side) -> None:
         self._relay = relay
         self._org_id = org_id
