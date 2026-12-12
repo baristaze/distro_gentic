@@ -145,6 +145,14 @@ path = "apps/host/src/acme/apps/host/bases.py"
 adr = "docs/adr/2051-an-agent-projects-workspace-base-is-built-once-where-its-workspaces-run.md"
 reason = "a host builds a workspace's base through the engine's provider and transport on its own disk, keeps it in its own store, and reaches the platform through the client alone"
 
+# A host dials a workspace's port on its own machine, through the engine's
+# provider and its docker, and frames the bytes with the relay's wire.
+[[tool.distro-check.exception]]
+rule = "PLC-10"
+path = "apps/host/src/acme/apps/host/ports.py"
+adr = "docs/adr/2080-a-viewer-reaches-the-one-port-a-sessions-kind-declares-over-its-hosts-outward-connections.md"
+reason = "a host dials a workspace's port through the engine's provider and docker on its own machine, frames it with the relay's wire, and reaches the platform through the client alone"
+
 # The guideline's static checker (`make arch-check`). The layout is the
 # guideline's, so only the package and the project's own lists are named.
 [tool.arch-check]
