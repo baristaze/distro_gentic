@@ -61,6 +61,14 @@ class HostsManagerInterface(ABC):
         ...
 
     @abstractmethod
+    async def serves_ports(self, ctx: TenantContext, host_id: UUID) -> bool:
+        """Whether a viewer's request may be asked of the tenant's host, by
+        its id alone, in whichever of its pools: it is not revoked, and it
+        advertised that it serves its workspaces' ports. False for a host
+        the tenant does not hold. Requires the read permission."""
+        ...
+
+    @abstractmethod
     async def get_claimants(
         self, ctx: TenantContext, pool_id: UUID
     ) -> tuple[EnrolledClaimant, ...]:

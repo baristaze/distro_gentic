@@ -20,6 +20,7 @@ from acme.om.platform_root import PlatformManagers
 from acme.om.trust import TrustManagerInterface, TrustOperatorManagerInterface
 from acme.om.watch import WatchManagerInterface
 from acme.om.watch.kinds import KindStreamsInterface
+from acme.om.watch.relay import PortRelayInterface
 from acme.services.api.services import ServicesInterface
 from acme.services.api.services.admin import AdminServiceInterface
 from acme.services.api.services.agent_automations import AgentAutomationsServiceInterface
@@ -234,6 +235,7 @@ def build_platform_services(
     managers: PlatformManagers,
     infra: InfraInterface,
     watch: WatchManagerInterface,
+    port_relay: PortRelayInterface | None,
     trust_operator: TrustOperatorManagerInterface,
     *,
     intake: IntakeManagerInterface,
@@ -252,7 +254,8 @@ def build_platform_services(
     """The engine's services, the platform's over its managers and the
     layers built over them, and `products`, a product's services by its
     namespace's name. In-process impls only, as the engine's are."""
-    exec_relay = ExecRelayServiceImpl(managers.exec_relay, infra.get_topics())
+    # A host's control stream carries the asks of the port relay.
+    exec_relay = ExecRelayServiceImpl(managers.exec_relay, infra.get_topics(), ports=port_relay)
     return PlatformServicesImpl(
         engine,
         hosts=HostsServiceImpl(
@@ -272,7 +275,7 @@ def build_platform_services(
         agent_billing=AgentBillingServiceImpl(agent_billing),
         agent_automations=AgentAutomationsServiceImpl(agent_automations),
         park_alerts=ParkAlertsServiceImpl(park_alerts),
-        watch=WatchServiceImpl(watch, managers.agent_sessions),
+        watch=WatchServiceImpl(watch, managers.agent_sessions, port_relay),
         matrix=MatrixServiceImpl(matrix.matrix, matrix.matrix_operator),
         provider_keys=ProviderKeysServiceImpl(trust),
         benchmarks=BenchmarksServiceImpl(managers.benchmarks),

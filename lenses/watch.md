@@ -169,3 +169,42 @@ every part, neither coalesced nor throttled.
 **Severity.** medium
 
 **Check.** review
+
+## WAT-08 A live handle reaches a workspace's port over the host's own calls
+
+**Principle.** An agent kind may declare one port its workspace serves.
+A member who may read the session reaches it from a browser by a
+short-lived handle signed for that purpose alone, at an origin of the
+session's own. The gateway refuses every request but a live handle's for
+that session and that port, before any of it reaches a host. The host
+fetches the request and answers over calls it opens, never listens, and
+passes the request to that one port of that one workspace, only when its
+owner's ceilings let it serve a port. A live handle holds the instance
+past its grace under a ceiling; archiving or cancelling releases it at
+once. The workspace's egress is unchanged.
+
+**Source.** Watching and Steering, A Workspace's Port; Placement and
+Workspace Hosts, Workspace Hosts; Workspaces and Isolation, A Workspace
+Is a Cache; Workspaces and Isolation, Egress.
+
+**Look for.** How a port's handle is minted and checked; where a
+session's port is served; what the gateway admits; how a host reaches a
+workspace's port; what holds an instance, and what bounds the hold.
+
+**Violation.** A handle a live read's key verifies for a port, or the
+reverse; a port served at the API's or the portal's origin, or the
+handle passed on to the workspace; a request whose handle is missing,
+lapsed, another session's, or for another port, carried to a host; a
+handle minted, or a request asked, for a session whose host did not
+advertise that it serves ports; a host that listens, publishes the port,
+or passes a request to another port, another workspace, or its own
+network; a host that serves a port its owner's ceilings do not allow,
+or advertises that it serves ports when they do not; a host's call for
+a relay that can carry nothing for longer than the deployment's idle
+timeout, or a relay that runs on after its answer's call broke; a hold
+with no ceiling, or one an archived or cancelled session keeps; a relay
+that widens the workspace's egress.
+
+**Severity.** high
+
+**Check.** review

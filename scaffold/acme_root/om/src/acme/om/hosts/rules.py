@@ -111,3 +111,14 @@ def snapshots_advertised(host: Host, mode: IsolationMode) -> bool:
     """Whether the host's probe showed it keeps snapshots of a workspace at
     `mode`."""
     return SNAPSHOTS[mode][0] in host.advertisement.capabilities
+
+
+PORTS = "ports"
+"""The capability a host advertises when its owner's ceilings let it serve
+its workspaces' ports. A host of a release before them advertises none,
+and reads no ask to carry a viewer's request."""
+
+
+def ports_advertised(host: Host) -> bool:
+    """Whether the host advertised that it serves its workspaces' ports."""
+    return PORTS in host.advertisement.capabilities

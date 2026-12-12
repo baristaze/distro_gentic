@@ -9,7 +9,10 @@ provider. A live loop's instance is kept, a push that does not land lets
 nothing go, and an instance whose tenant or session the platform holds no
 record of is left alone. One a person holds is theirs; the work a loop's
 end kept is not pushed again; a release its host fails is asked once; and
-a snapshot push the forge refuses waits for the session's next loop."""
+a snapshot push the forge refuses waits for the session's next loop. A
+viewer's live handle to the port its kind declares holds it past the
+grace until the handle lapses, an hour at most; an archived session, or
+one whose last loop was cancelled, lets it go at once, handle or not."""
 
 import asyncio
 import logging
@@ -41,10 +44,10 @@ from acme.integrations.impl.configured import IntegrationsOverImpl
 from acme.integrations.model_providers.registry import scripted_model_providers
 from acme.om import platform_root
 from acme.om.agent_sessions.kinds import AgentSessionWorkKind
-from acme.om.agent_steps.types.header import ParkReason
+from acme.om.agent_steps.types.header import LoopOutcome, ParkReason
 from acme.om.agent_workspaces.impl.reader import RepositoryReaderGitImpl
 from acme.om.agent_workspaces.rules import SNAPSHOT_PREFIX, session_branch
-from acme.om.agents.loop_rules import changed_step
+from acme.om.agents.loop_rules import changed_step, ended_step
 from acme.om.agents.types.request import Start
 from acme.om.base import new_id, utcnow
 from acme.om.context import AppContext, AppType, CredentialKind, RequestContext, TenantContext
@@ -58,7 +61,7 @@ from acme.om.work.types.work_item import WorkItem, WorkStatus
 from acme.services.api.seed import seed_platform
 from acme.workers.agent_session_runner.container import RunnerContainer
 from acme.workers.agent_session_runner.settings import AgentSessionRunnerSettings
-from acme.workers.agent_session_runner.workspaces import HeldWorkspacesSweep
+from acme.workers.agent_session_runner.workspaces import PORT_HOLD, HeldWorkspacesSweep
 
 from contracts.agent_workspaces import AgentProjectsTwin
 
@@ -535,3 +538,80 @@ async def test_a_snapshot_push_the_forge_refuses_waits_for_the_sessions_next_loo
     assert await run.passes() == 1, "the next pass pushes it, and asks for the release"
     await run.answers()
     assert len(run.refs()) == 1 and await run.release() is not None
+
+
+async def ended_warm(run: Placed) -> None:
+    """The run's loop ends as runs end: its release keeps the work and
+    leaves the instance warm on its host."""
+    managers, owner = run.managers, run.owner
+    await pumped(run.host, managers.tools.release_agent_workspace(owner, run.workspace))
+    await managers.work.complete(owner, run.item)
+
+
+@pytest.mark.skipif(GIT is None, reason="git is not on this host")
+async def test_a_live_handle_holds_its_hosted_instance_past_the_grace_until_it_lapses(
+    api: Stack, tmp_path: Path, remote: Path
+) -> None:
+    grace = timedelta(minutes=2)
+    run = await placed(api, tmp_path, remote, grace)
+    managers, owner = run.managers, run.owner
+    await ended_warm(run)
+    assert await run.passes() == 0, "its grace begins"
+    # A viewer's handle to the session's port, live five minutes from now.
+    lapses = run.clock.now + timedelta(minutes=5)
+    assert await managers.exec_relay.hold(owner, run.agent_session_id, lapses)
+
+    assert await run.passes(grace) == 0, "the handle holds it past the grace"
+    run.clock.now = lapses - timedelta(seconds=1)
+    assert await run.passes() == 0
+    assert run.agent_session_id in await run.held()
+    run.clock.now = lapses
+    assert await run.passes() == 1, "it goes once the handle lapses"
+    await run.answers()
+    assert run.agent_session_id not in await run.held()
+
+
+@pytest.mark.skipif(GIT is None, reason="git is not on this host")
+async def test_no_handle_holds_a_hosted_instance_an_hour_past_its_last_loop(
+    api: Stack, tmp_path: Path, remote: Path
+) -> None:
+    run = await placed(api, tmp_path, remote, timedelta(minutes=2))
+    managers, owner = run.managers, run.owner
+    await ended_warm(run)
+    started = run.clock.now
+    assert await run.passes() == 0, "its grace begins"
+    # Handles minted one after another reach past the hour.
+    assert await managers.exec_relay.hold(owner, run.agent_session_id, started + timedelta(hours=3))
+
+    run.clock.now = started + PORT_HOLD - timedelta(seconds=1)
+    assert await run.passes() == 0
+    run.clock.now = started + PORT_HOLD
+    assert await run.passes() == 1, "the hold ends an hour past the pass that found it"
+    await run.answers()
+    assert run.agent_session_id not in await run.held()
+
+
+@pytest.mark.skipif(GIT is None, reason="git is not on this host")
+@pytest.mark.parametrize("ends", ["archived", "cancelled"])
+async def test_an_archived_or_cancelled_session_lets_its_instance_go_at_once_handle_or_not(
+    api: Stack, tmp_path: Path, remote: Path, ends: str
+) -> None:
+    run = await placed(api, tmp_path, remote, timedelta(minutes=2))
+    managers, owner = run.managers, run.owner
+    if ends == "cancelled":
+        cancelled = ended_step(
+            new_id(), utcnow(), run.agent_session_id, new_id(), LoopOutcome.CANCELLED
+        )
+        await managers.agent_steps.append_agent_steps(
+            owner, run.agent_session_id, run.epoch, [cancelled]
+        )
+    await ended_warm(run)
+    assert await managers.exec_relay.hold(
+        owner, run.agent_session_id, run.clock.now + timedelta(minutes=10)
+    )
+    if ends == "archived":
+        await managers.agent_sessions.archive_agent_session(owner, run.agent_session_id)
+
+    assert await run.passes() == 1, "no grace and no hold: it goes at the first pass"
+    await run.answers()
+    assert run.agent_session_id not in await run.held()

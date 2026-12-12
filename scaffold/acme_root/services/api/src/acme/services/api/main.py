@@ -15,6 +15,7 @@ from typing import Any
 from uuid import UUID
 
 import uvicorn
+from fastapi import FastAPI
 from pydantic import ValidationError
 
 from acme.infra.impl.local import InfraLocalImpl
@@ -28,6 +29,7 @@ from acme.om.trust.root import build_trust_operator
 from acme.services.api.app import create_app
 from acme.services.api.container import AppContainer, boot, memory_storage, postgres_storage
 from acme.services.api.gateway.observability import TargetRedactor
+from acme.services.api.gateway.ports import with_ports
 from acme.services.api.openapi import documents, write
 from acme.services.api.realtime.timeouts import (
     SERVER_PING_INTERVAL_SECONDS,
@@ -75,12 +77,19 @@ def configure_server_logging() -> None:
         uvicorn_error.addFilter(TargetRedactor())
 
 
+def served_app() -> FastAPI:
+    """The app this process serves: the API, and each session's own origin
+    ahead of its routes, where its settings name an origin for ports
+    (`gateway/ports.py`)."""
+    return with_ports(create_app())
+
+
 def serve(args: argparse.Namespace) -> int:
     settings = ApiSettings()
     boot(settings)
     configure_server_logging()
     uvicorn.run(
-        "acme.services.api.app:create_app",
+        "acme.services.api.main:served_app",
         factory=True,
         host=args.host or settings.host,
         port=args.port or settings.port,

@@ -28,6 +28,7 @@ from acme.apps.host.config import BadSetting, Settings, settings_from_env
 from acme.apps.host.exec_relay import HOST_MODES, ExecutorRelayImpl
 from acme.apps.host.mcp import HostServers
 from acme.apps.host.pool_vm import pool_vm_probes
+from acme.apps.host.ports import PortsRelayImpl
 from acme.apps.host.probe import Misconfigured, Probe, real_probes, snapshot_modes, startup
 from acme.apps.host.seed import forget_key
 from acme.apps.host.snapshots import HostSnapshots
@@ -154,6 +155,9 @@ def host_agent(settings: Settings, client_for: ClientFactory | None = None) -> H
         else real_probes(settings.workspace_user, host_snapshots(workspaces, store)),
         client_for or (lambda token: build_client(settings.api_url, token)),
         executor,
+        # A viewer's request to the port of a workspace this host holds,
+        # when its owner lets it serve one.
+        ports=PortsRelayImpl(lambda: agents[0].client(), workspaces, serves=owner.serves_ports),
     )
     agents.append(agent)
     return agent

@@ -37,6 +37,7 @@ INFRA_INTERFACE_MODULES = frozenset(
         "acme.infra.vms",
         "acme.infra.transports",
         "acme.infra.flags",
+        "acme.infra.port_relay",
     }
 )
 """A capability's interface is its package; every module beneath it, and
@@ -45,7 +46,8 @@ package are not, since neither has an impl behind it to choose: the read
 cache, a typed reader over the cache's interface, which a manager takes
 through its constructor (ADR 0095), and the sealed format of an object in
 a bucket, pure functions the platform and its hosts both read (ADR
-2066)."""
+2066). The frames of a port's relay are the same, a module with no impl
+behind it that the gateway and the host both read (ADR 2080)."""
 
 
 def package_root(name: str) -> Path:

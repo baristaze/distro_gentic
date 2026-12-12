@@ -133,6 +133,21 @@ class PartKind(StrEnum):
     tool_output = 'tool_output'
 
 
+class PortReadView(BaseModel):
+    """
+    A handle to the port the session's kind declares until `expires_at`,
+    and `url`, the session's own origin, which carries it. A browser opens
+    `url`; the gateway trades the handle for a cookie on that origin alone,
+    and the viewer asks for a new handle before this one lapses.
+    """
+
+    agent_session_id: Annotated[UUID, Field(title='Agent Session Id')]
+    expires_at: Annotated[AwareDatetime, Field(title='Expires At')]
+    handle: Annotated[str, Field(title='Handle')]
+    port: Annotated[int, Field(title='Port')]
+    url: Annotated[str, Field(title='Url')]
+
+
 class ItemPageView(BaseModel):
     item_id: Annotated[UUID, Field(title='Item Id')]
     kind: Annotated[str, Field(title='Kind')]

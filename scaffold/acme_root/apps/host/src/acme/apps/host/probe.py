@@ -8,7 +8,9 @@ passed, and nothing else: there is no setting that names a mode, so a
 mode no probe showed is never advertised. It advertises snapshots of a
 workspace at a mode, `snapshot.<mode>`, only when that mode's probe passed,
 a provider of its own snapshots a workspace there, and its store takes a
-snapshot and gives it back."""
+snapshot and gives it back. It advertises `ports` when, and only when,
+its owner's ceilings let it serve its workspaces' ports: the platform asks
+a viewer's request of no other host."""
 
 import os
 import platform
@@ -224,6 +226,10 @@ class Probes:
     snapshots: Mapping[IsolationMode, Callable[[], bool]] = field(default_factory=dict)
 
 
+PORTS = "ports"
+"""The capability of a host whose owner's ceilings let it serve its
+workspaces' ports (`serves_ports`)."""
+
 SNAPSHOT_PREFIX = "snapshot."
 """A mode's snapshot capability is its name after this: `snapshot.container`
 holds a container's whole filesystem, `snapshot.vm` a VM's whole disk, and
@@ -266,10 +272,13 @@ async def startup(
     client: ApiClient,
     max_skew_seconds: float,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    *,
+    serves_ports: bool = False,
 ) -> Probed:
     """Runs every probe. A failed startup probe raises `Misconfigured`; a
     failed isolation probe leaves its mode out of the advertisement; a
-    failed metadata probe keeps open egress off the host."""
+    failed metadata probe keeps open egress off the host. `serves_ports`
+    is the owner's ceilings' word, advertised as `ports`."""
     checks = [probes.trust_store(), probes.proxy()]
     checks += await probes.platform_and_clock(client, max_skew_seconds, now)
     failed = [probe for probe in checks if not probe.passed]
@@ -283,6 +292,8 @@ async def startup(
     ]
     capabilities = [name for name, check in probes.capabilities.items() if check()]
     capabilities += [probe.name for probe in kept if probe.passed]
+    if serves_ports:
+        capabilities.append(PORTS)
     advertised = AdvertisementBody.model_validate(
         {
             "os": f"{platform.system()} {platform.release()}".strip()[:64] or "unknown",

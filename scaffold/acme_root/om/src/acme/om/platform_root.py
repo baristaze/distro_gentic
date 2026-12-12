@@ -16,6 +16,7 @@ from types import MappingProxyType
 from typing import Any, TypedDict, Unpack, cast
 from uuid import UUID
 
+from acme.infra.agent_workspaces import IsolationMode
 from acme.infra.cache import CacheScope
 from acme.infra.keys import KeyServiceInterface
 from acme.infra.root import InfraInterface
@@ -179,6 +180,7 @@ from acme.om.tools.types.tool import TOOL_NAME, ToolClass
 from acme.om.tools.types.toolset import Toolset
 from acme.om.trust.owners import SecretOwnerInterface
 from acme.om.watch.kinds import StreamKind
+from acme.om.watch.types.port import MAX_PORT, MIN_PORT
 from acme.om.windows.gate import CallGateInterface
 from acme.om.windows.impl.gate import CallGateSpendBudgetImpl
 from acme.om.work.impl.manager import Lanes, WorkOptions
@@ -334,6 +336,7 @@ class ProductKinds:
     resources: ProductResources = no_resources
     toolsets: tuple[Toolset, ...] = ()
     graces: Mapping[str, timedelta] = field(default_factory=lambda: {})
+    ports: Mapping[str, int] = field(default_factory=lambda: {})
     workspace_bases: frozenset[tuple[str, int]] = frozenset()
     handoffs: tuple[str, ...] = ()
 
@@ -393,6 +396,7 @@ class ProductKinds:
                     f"{name}'s warm grace of {grace} runs outside the prompt cache's life "
                     f"of {PROMPT_CACHE_LIFE}"
                 )
+        self._check_ports(own)
         versions = {(kind.name, kind.version) for kind in self.agent_kinds}
         for name, version in sorted(self.workspace_bases):
             if (name, version) not in versions:
@@ -447,6 +451,30 @@ class ProductKinds:
                 raise ValueError(
                     f"a hand-off to {name} waits for its person to confirm it, and {refusal}"
                 )
+
+    def _check_ports(self, own: set[str]) -> None:
+        """A port names a kind of the product's own whose every version runs
+        in a workspace, and is one a server can take."""
+        for name, port in self.ports.items():
+            if name not in own:
+                raise ValueError(f"a port names {name}, which is no agent kind of the product's")
+            if isinstance(port, bool) or not MIN_PORT <= port <= MAX_PORT:
+                raise ValueError(
+                    f"{name} declares port {port}, which no server takes: a port is from "
+                    f"{MIN_PORT} to {MAX_PORT}"
+                )
+            for kind in self.agent_kinds:
+                if kind.name == name and kind.isolation.mode is IsolationMode.NONE:
+                    raise ValueError(
+                        f"{name} declares port {port}, but its v{kind.version} runs in no "
+                        "workspace to serve it"
+                    )
+
+    def port(self, kind: str) -> int | None:
+        """The one port a session of `kind` serves from its workspace to a
+        viewer who holds a handle to it; None for a kind that declares none,
+        as every kind the platform ships."""
+        return self.ports.get(kind)
 
     def warm_grace(self, kind: str) -> timedelta:
         """How long a session of `kind` keeps its workspace held after a

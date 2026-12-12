@@ -6,11 +6,13 @@ from acme.om.agent_sessions import AgentSessionsManagerInterface
 from acme.om.agent_sessions.types.agent_session import AgentSession
 from acme.om.agent_steps.types.stream import StreamPart, TextPart, ThinkingPart, ToolInputPart
 from acme.om.context import RequestContext, TenantContext
-from acme.om.exceptions import ValidationFailed
+from acme.om.exceptions import Unavailable, ValidationFailed
 from acme.om.hosts.types.host import ClaimantIdentity
 from acme.om.watch import WatchManagerInterface
+from acme.om.watch.relay import PortRelayInterface
 from acme.om.watch.types.control import HandCommand
 from acme.om.watch.types.live import MAX_SEEN, ItemPage, ItemSeen, Seen
+from acme.om.watch.types.port import PortAdmission
 from acme.services.api.services.impl.agent_sessions import agent_session_view
 from acme.services.api.services.watch import WatchServiceInterface
 from acme.services.api.types.agent_sessions import AgentSessionView
@@ -30,6 +32,7 @@ from acme.services.api.types.watch import (
     LiveReadView,
     LiveStreamView,
     PartKind,
+    PortReadView,
 )
 
 
@@ -94,10 +97,14 @@ def part_view(part: StreamPart) -> LivePartView:
 
 class WatchServiceImpl(WatchServiceInterface):
     def __init__(
-        self, watch: WatchManagerInterface, sessions: AgentSessionsManagerInterface
+        self,
+        watch: WatchManagerInterface,
+        sessions: AgentSessionsManagerInterface,
+        relay: PortRelayInterface | None = None,
     ) -> None:
         self._watch = watch
         self._sessions = sessions
+        self._relay = relay
 
     async def _viewed(self, ctx: TenantContext, session: AgentSession) -> AgentSessionView:
         """The session the hand took or gave back, its title opened."""
@@ -109,6 +116,26 @@ class WatchServiceImpl(WatchServiceInterface):
         return LiveReadView(
             agent_session_id=live.agent_session_id, handle=live.handle, expires_at=live.expires_at
         )
+
+    async def open_port(self, ctx: TenantContext, agent_session_id: UUID) -> PortReadView:
+        read = await self._watch.open_port(ctx, agent_session_id)
+        return PortReadView(
+            agent_session_id=read.agent_session_id,
+            port=read.port,
+            handle=read.handle,
+            url=read.url,
+            expires_at=read.expires_at,
+        )
+
+    async def admit_port(
+        self, rctx: RequestContext, handle: str, agent_session_id: UUID
+    ) -> PortAdmission:
+        return await self._watch.admit_port(rctx, handle, agent_session_id)
+
+    def port_relay(self) -> PortRelayInterface:
+        if self._relay is None:
+            raise Unavailable("no port relay is wired: no port is served")
+        return self._relay
 
     async def read_live(
         self, rctx: RequestContext, handle: str, after: Sequence[str]

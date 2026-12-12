@@ -26,6 +26,7 @@ from acme.om.hosts.rules import (
     WireType,
     at_or_above_floor,
     online,
+    ports_advertised,
     retired_at,
 )
 from acme.om.hosts.storage import HostsStorageInterface
@@ -248,6 +249,11 @@ class HostsManagerImpl(HostsManagerInterface):
         return HostStatus(
             host=host, online=online(host, self._clock(), self._options.online_window)
         )
+
+    async def serves_ports(self, ctx: TenantContext, host_id: UUID) -> bool:
+        ctx.require(Permission.READ)
+        host = await self._storage.read_host(ctx.org_id, host_id)
+        return host is not None and host.revoked_at is None and ports_advertised(host)
 
     async def get_claimants(
         self, ctx: TenantContext, pool_id: UUID

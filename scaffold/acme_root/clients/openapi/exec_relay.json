@@ -9,13 +9,14 @@
           "cancel",
           "interrupt",
           "deadline",
-          "revoke"
+          "revoke",
+          "relay"
         ],
         "title": "ControlKind",
         "type": "string"
       },
       "ControlView": {
-        "description": "One line of a host's control stream. `wake` asks it to claim now,\n`ping` keeps the stream open, and the rest end the item named at once.",
+        "description": "One line of a host's control stream. `wake` asks it to claim now,\n`ping` keeps the stream open, `relay` names a viewer's request to carry,\nand the rest end the item named at once.",
         "properties": {
           "id": {
             "anyOf": [
@@ -43,6 +44,16 @@
           },
           "kind": {
             "$ref": "#/components/schemas/ControlKind"
+          },
+          "relay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelayAskView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -485,6 +496,57 @@
         ],
         "title": "PreparedView",
         "type": "object"
+      },
+      "RelayAskView": {
+        "description": "A viewer's request the host is asked to carry to the port of a\nworkspace it holds: it fetches the request at\n`GET /v1/hosts/me/relays/{relay_id}` and answers at\n`POST /v1/hosts/me/relays/{relay_id}`, until `expires_at`. Its answer\ncarries a keepalive each `keepalive_seconds` it carries nothing else,\nas the fetch does, so no idle timeout on the way closes a quiet relay.",
+        "properties": {
+          "agent_session_id": {
+            "format": "uuid",
+            "title": "Agent Session Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "keepalive_seconds": {
+            "exclusiveMinimum": 0.0,
+            "title": "Keepalive Seconds",
+            "type": "number"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RelayMode"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer"
+          },
+          "relay_id": {
+            "format": "uuid",
+            "title": "Relay Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relay_id",
+          "agent_session_id",
+          "port",
+          "mode",
+          "expires_at",
+          "keepalive_seconds"
+        ],
+        "title": "RelayAskView",
+        "type": "object"
+      },
+      "RelayMode": {
+        "description": "What a viewer's request to a workspace's port is.",
+        "enum": [
+          "http",
+          "websocket"
+        ],
+        "title": "RelayMode",
+        "type": "string"
       },
       "ResultRequest": {
         "additionalProperties": false,

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from fastapi import APIRouter
 
 from acme.services.api import product_api
-from acme.services.api.realtime import control
+from acme.services.api.realtime import control, port_relay
 from acme.services.api.routers import (
     agent_automations,
     agent_billing,
@@ -78,7 +78,7 @@ PLATFORM_HOSTED: dict[str, tuple[APIRouter, ...]] = {
     "park_alerts": (park_alerts.router,),
     # A live read of a session by a scoped handle, and take control, a
     # command by hand, and give back, each the person's.
-    "watch": (watch.router,),
+    "watch": (watch.router, port_relay.router),
     # What a tenant on its own keys may choose of the model matrix, and its
     # choices; and the operators' stage, publish, and read of a version.
     "matrix": (matrix.router, matrix.operator),
