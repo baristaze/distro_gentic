@@ -1,18 +1,19 @@
 """The platform's root: every manager the platform adds, built over the
 engine's graph through the root's hooks (`acme.om.root_hooks`), and handed
 back as one frozen object, `PlatformManagers`: the engine's `Managers` with
-the platform's beside them. What a process sets on the platform's managers
-is one options object, `PlatformRootOptions`; what a product adds to the
-platform's kinds is `ProductKinds`, declared once in
-`acme.om.product_kinds`. Every process builds its managers with
-`build_platform_managers`."""
+the platform's beside them, and the product's namespaces' (`ProductManagers`).
+What a process sets on the platform's managers is one options object,
+`PlatformRootOptions`; what a product adds to the platform's kinds is
+`ProductKinds`, declared once in `acme.om.product_kinds`, and to its
+namespaces `ProductNamespaces`, in `acme.om.product_namespaces`. Every
+process builds its managers with `build_platform_managers`."""
 
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from types import MappingProxyType
-from typing import Any, TypedDict, Unpack
+from typing import Any, TypedDict, Unpack, cast
 from uuid import UUID
 
 from acme.infra.cache import CacheScope
@@ -210,12 +211,17 @@ class PlatformManagers(Managers):
     folders: Mapping[str, KindFolder]
     """Every kind that is a folder, the platform's and the product's, by its
     name: the manuals and the wiki its sessions reach as the kind's own."""
+    products: ProductManagers
+    """The managers of each namespace the product declares, built once in
+    this process over the same storage and these managers: what the
+    product's tools, its services, and its purges read (`of`)."""
 
 
 ProductTools = Callable[[Callable[[], PlatformManagers]], tuple[ToolInterface, ...]]
 """A product's tools, built over the managers as the root answers them once
 it has built them: a tool keeps the callable and reads a manager through it
-when it is called, as the platform's own tools do."""
+when it is called, as the platform's own tools do. The product's own
+namespaces' managers are among them (`products.of`)."""
 
 
 def no_tools(managers: Callable[[], PlatformManagers]) -> tuple[ToolInterface, ...]:
@@ -498,17 +504,18 @@ class SweptNamespace:
 @dataclass(frozen=True)
 class ProductNamespace[M]:
     """A namespace a product adds: its name, how its managers are built over
-    the storage and the platform's managers, once in each process that
-    reads them, and the purges the maintenance worker runs of it."""
+    the storage and the platform's managers, once in each process, by its
+    root (`ProductManagers`), and the purges the maintenance worker runs of
+    it."""
 
     name: str
     build: Callable[[StorageInterface, PlatformManagers], M]
     purges: tuple[ProductPurge[M], ...] = ()
     sweeps: tuple[ProductSweep[M], ...] = ()
 
-    def swept(self, storage: StorageInterface, managers: PlatformManagers) -> SweptNamespace:
-        """The namespace's managers, built once, and its purges over them."""
-        own = self.build(storage, managers)
+    def swept(self, own: M) -> SweptNamespace:
+        """The namespace's managers, as the root built them, and its purges
+        over them."""
         return SweptNamespace(
             self.name,
             own,
@@ -520,9 +527,10 @@ class ProductNamespace[M]:
 @dataclass(frozen=True)
 class ProductNamespaces:
     """What a product adds to the platform's namespaces, each once
-    (`acme.om.product_namespaces`): the API serves each one's routes beside
-    the platform's, and the maintenance worker runs its purges in order. A
-    name declared twice is refused."""
+    (`acme.om.product_namespaces`): every process's root builds each one's
+    managers, the API serves its routes beside the platform's, and the
+    maintenance worker runs its purges in order. A name declared twice is
+    refused."""
 
     namespaces: tuple[ProductNamespace[Any], ...] = ()
 
@@ -531,11 +539,45 @@ class ProductNamespaces:
         if len(set(names)) != len(names):
             raise ValueError("the product declares a namespace twice")
 
-    def swept(
-        self, storage: StorageInterface, managers: PlatformManagers
-    ) -> tuple[SweptNamespace, ...]:
-        """Every namespace's managers, built once, with its purges."""
-        return tuple(namespace.swept(storage, managers) for namespace in self.namespaces)
+
+class ProductManagers:
+    """The managers of each namespace a product declares (`declared`), as
+    one process's root built them: once, over the storage and the platform's
+    managers, right after it builds those. The product's tools read them at
+    call time, as they read the platform's, and its services and its purges
+    are bound to the same ones. Each manager takes the caller's context, so
+    a tool's call reaches the rows of its session's tenant alone."""
+
+    def __init__(self, declared: ProductNamespaces) -> None:
+        self.declared = declared
+        self._built: Mapping[str, object] | None = None
+
+    def build(self, storage: StorageInterface, managers: PlatformManagers) -> None:
+        """Each declared namespace's managers, once; a second build is
+        refused, so every reader holds the same ones."""
+        if self._built is not None:
+            raise RuntimeError("the product's managers are built once in a process")
+        self._built = MappingProxyType(
+            {
+                namespace.name: namespace.build(storage, managers)
+                for namespace in self.declared.namespaces
+            }
+        )
+
+    def of[M](self, namespace: ProductNamespace[M]) -> M:
+        """The managers this process built for `namespace`. A namespace the
+        product does not declare is refused, and so is a read before the
+        root builds them."""
+        if self._built is None:
+            raise RuntimeError("the product's managers are read before they are built")
+        if namespace not in self.declared.namespaces:
+            raise LookupError(f"namespace {namespace.name} is not declared by the product")
+        return cast(M, self._built[namespace.name])
+
+    def swept(self) -> tuple[SweptNamespace, ...]:
+        """Every declared namespace's managers, with its purges bound to
+        them."""
+        return tuple(namespace.swept(self.of(namespace)) for namespace in self.declared.namespaces)
 
 
 @dataclass(frozen=True)
@@ -631,6 +673,13 @@ class PlatformRootOptions:
     platform holds is refused at boot, and so is a kind kept by snapshots
     that prepares its workspace early, whoever declares it
     (`platform_agents.rules.early_refusal`). None adds nothing.
+
+    `product_namespaces` is what a product adds to the platform's
+    namespaces (`acme.om.product_namespaces`). The root builds each one's
+    managers once, over the storage and the managers built here, and
+    answers them as `PlatformManagers.products`, so the product's tools
+    reach them at call time, and its services and purges read the same
+    ones. None adds none.
 
     `platform_agents` ships the platform's agents, with the corpus its
     assistant answers from: their kinds join `agent_kinds` and their tools
@@ -735,6 +784,7 @@ class PlatformRootOptions:
     sweeps sets them."""
 
     product_kinds: ProductKinds | None = None
+    product_namespaces: ProductNamespaces | None = None
     platform_agents: PlatformAgents | None = None
     platform_agents_options: PlatformAgentsOptions | None = None
     intake: Callable[[], IntakeManagerInterface] | None = None
@@ -809,9 +859,11 @@ class RootHooksPlatformImpl(RootHooksInterface):
         self._built: PlatformManagers | None = None
         # The kinds every manager reads through: the platform's own, and the
         # product's beside them. A product's tools read the managers built
-        # below, as the platform's own do, so each edge is bound at call time.
+        # below, its own namespaces' among them, as the platform's own do, so
+        # each edge is bound at call time.
         product = options.product_kinds or ProductKinds()
         self._product = product
+        self._product_managers = ProductManagers(options.product_namespaces or ProductNamespaces())
         self._product_resources: tuple[ProductResourceKind, ...] | None = None
         agent_kinds = (*agent.agent_kinds, *product.agent_kinds)
         folders = product.folders
@@ -1453,7 +1505,11 @@ class RootHooksPlatformImpl(RootHooksInterface):
             benchmarks=BenchmarksManagerImpl(storage.get_benchmark_storage()),
             kinds=self._kinds,
             folders=self._folders,
+            products=self._product_managers,
         )
+        # The product's namespaces, each built once here over the managers
+        # above, which they hold, before any tool, service, or purge reads them.
+        self._product_managers.build(storage, self._built)
         return self._built
 
 

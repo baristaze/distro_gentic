@@ -179,6 +179,9 @@ def build_platform_api(
             agent_session_projects=ports.agent_session_projects,
             workspace_agent_projects=ports.workspace_agent_projects,
             product_kinds=ports.kinds,
+            # The product's namespaces, built once here, which its service
+            # and its tools read.
+            product_namespaces=product_namespaces.PRODUCT_NAMESPACES,
             tools_layer=layers,
             agents_layer=agent_playbooks.agents,
             # What a request kind's readers read: the agent knowledge base
@@ -289,11 +292,6 @@ def build_platform_api(
         kind_streams=kind_streams,
         # Each namespace the product serves, over the managers it builds and
         # the live parts built here.
-        products=product_api.PRODUCT_API.services(
-            storage,
-            managers,
-            product_namespaces.PRODUCT_NAMESPACES,
-            ProductLive(watch, kind_streams),
-        ),
+        products=product_api.PRODUCT_API.services(managers, ProductLive(watch, kind_streams)),
     )
     return PlatformApi(managers, services, stream)

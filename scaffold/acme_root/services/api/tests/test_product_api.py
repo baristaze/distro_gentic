@@ -148,6 +148,7 @@ async def test_a_declared_namespaces_routes_are_served_and_its_service_resolves(
     service = container.services.get_product_services()[PARCELS]
     assert isinstance(service, ParcelsService) and service.managers is container.managers
     assert service.parcels is product_namespace.built[-1], "built once, over the platform's"
+    assert service.parcels is container.managers.products.of(NAMESPACE), "the root's, as a tool's"
 
     async with client_over(container) as client:
         assert (await client.get("/v1/parcels")).status_code == 401, "the gateway checks it"

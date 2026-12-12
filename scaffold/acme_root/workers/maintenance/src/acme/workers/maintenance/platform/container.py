@@ -141,6 +141,9 @@ def worker_platform_options(
         agent_session_projects=ports.agent_session_projects,
         workspace_agent_projects=ports.workspace_agent_projects,
         product_kinds=ports.kinds,
+        # The product's namespaces, built once here, which its purges and its
+        # tools read.
+        product_namespaces=product_namespaces.PRODUCT_NAMESPACES,
         # An agent automation's start and an intake event make sessions here,
         # each with its kind manual.
         agents_layer=AgentPlaybooksLayer(storage).agents,
@@ -250,8 +253,8 @@ class WorkerPlatform:
             self.intake,
             options=ParkAlertsOptions(purge_batch=batch),
         )
-        # The product's namespaces, each built once here for its purges.
-        self.products = product_namespaces.PRODUCT_NAMESPACES.swept(storage, managers)
+        # The product's namespaces, as the root built them, with their purges.
+        self.products = managers.products.swept()
 
     @property
     def ticks(self) -> dict[str, TickStep]:
