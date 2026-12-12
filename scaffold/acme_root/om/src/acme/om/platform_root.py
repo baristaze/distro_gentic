@@ -1244,8 +1244,12 @@ class RootHooksPlatformImpl(RootHooksInterface):
         # tenant's workspace base the engine's tools build. In `local`, the
         # cloud's instance is made on this machine, so it is the executor's
         # only where the workspace backend holds it apart: a container or a
-        # VM. With any other, the loud null refuses every run and names the
-        # backend, so no check of a delivered change runs as a process here.
+        # VM. A local stack's VMs (Lima, the null VMs) cannot close a VM's
+        # egress, so on a VM the cloud's instance is refused, and only a
+        # session inside its wall validates, on its pool's host. With any
+        # other backend, the loud null refuses every run, a walled session's
+        # included, and names the backend, so no check of a delivered change
+        # runs as a process here.
         executor = options.executor
         executor_options = options.executor_options or ExecutorOptions()
         if executor is None and environment == LOCAL and executor_options.isolation not in APART:
