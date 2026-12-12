@@ -363,17 +363,25 @@ async def image_pulled(settings: Settings) -> None:
     assert pulled.ok, pulled.reason()
 
 
-async def container_host(api: Stack, pool_id: UUID, where: Path) -> HostAgent:
+async def container_host(
+    api: Stack, pool_id: UUID, where: Path, *, serves_ports: bool = False
+) -> HostAgent:
     """A host of the pool as the host's `main` wires one: a container per
     workspace on the local Docker, of the default image, pulled before it
-    starts. Its ceilings take any agent project, and let nothing leave."""
+    starts. Its ceilings take any agent project, let nothing leave, and
+    serve its workspaces' ports when the case says so."""
     settings = api.settings(where / "home", None)
     await image_pulled(settings)
     return await started_host(
         api,
         pool_id,
         settings,
-        Ceilings(agent_projects=None, min_isolation=IsolationMode.container, egress=frozenset()),
+        Ceilings(
+            agent_projects=None,
+            min_isolation=IsolationMode.container,
+            egress=frozenset(),
+            serves_ports=serves_ports,
+        ),
         IsolationMode.container,
         host_transports(settings),
         host_workspaces(settings),
