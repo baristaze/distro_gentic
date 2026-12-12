@@ -49,7 +49,6 @@ from acme.om.watch.exceptions import (
 )
 from acme.om.watch.kinds import MAX_APPEND_BYTES, MAX_APPEND_ENTRIES, KindStreamsInterface
 from acme.om.watch.manager import WatchManagerInterface
-from acme.om.watch.relay import PortRelayInterface
 from acme.om.watch.rules import port_url, signed, verified, verified_item, verified_port
 from acme.om.watch.stream import StreamServiceInterface
 from acme.om.watch.types.control import HandCommand, HandRun
@@ -109,7 +108,6 @@ class WatchManagerImpl(WatchManagerInterface):
         placed: PlacedWorkspacesInterface | None = None,
         tenancy: TenancyManagerInterface | None = None,
         ports: Callable[[str], int | None] = lambda kind: None,
-        relay: PortRelayInterface | None = None,
     ) -> None:
         self._sessions = sessions
         self._agents = agents
@@ -127,7 +125,6 @@ class WatchManagerImpl(WatchManagerInterface):
         self._placed = placed
         self._tenancy = tenancy
         self._ports = ports
-        self._relay = relay
 
     # The live read.
 
@@ -204,11 +201,6 @@ class WatchManagerImpl(WatchManagerInterface):
         if binding is None:
             raise PortUnserved("no host holds the session's workspace now")
         return PortAdmission(grant=grant, host_id=binding.host_id)
-
-    def port_relay(self) -> PortRelayInterface:
-        if self._relay is None:
-            raise Unavailable("no port relay is wired: no port is served")
-        return self._relay
 
     # A product's streams, by the item a claimant holds.
 

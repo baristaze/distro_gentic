@@ -81,3 +81,9 @@ cancelled, takes no grace and no hold.
   hold, and is refused at the next mint.
 - A viewer who keeps a tab open keeps a machine for at most an hour
   after the agent's last loop, then the next loop prepares it again.
+- A relayed WebSocket carries each way at once, as two tasks of the
+  request that holds it, cancelled when it ends: a web service's work
+  that outlives no request (ASY-15's exception, by path).
+- A port's grant names its tenant: the gateway reads it off the handle
+  before it knows one, so the grant is an entity with no tenant of its
+  reader's (OM-02's `tenantless`).

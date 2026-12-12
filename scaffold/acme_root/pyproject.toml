@@ -218,6 +218,14 @@ path = "om/src/acme/om/hosts/impl/manager.py"
 adr = "docs/adr/2052-the-cloud-pool-runs-a-vm-per-session-whose-host-pulls-its-work.md"
 reason = "a session's pool of one is named by its session, so concurrent prepares converge on one pool"
 
+# A WebSocket to a workspace's port carries each way at once, as two tasks
+# of the request's own, cancelled when it ends (ADR 2080).
+[[tool.arch-check.exception]]
+rule = "ASY-15"
+path = "services/api/src/acme/services/api/gateway/ports.py"
+adr = "docs/adr/2080-a-viewer-reaches-the-one-port-a-sessions-kind-declares-over-its-hosts-outward-connections.md"
+reason = "a relayed socket's two directions run as tasks of the request that holds it, cancelled when it ends"
+
 # The root's hooks wire: the engine's root hands each hook what it built so
 # far, and an impl of them builds the impls a layer above adds, as a root
 # does.
@@ -266,7 +274,9 @@ builders = ["build_context"]
 # tenants, whose org_id is the wall it sits in, the identity a claimant's
 # credential resolves to (a host's among them), found by its digest across
 # tenants, and what a host reads of an exec item it holds, which names the
-# host's own tenant for the secret store it keys by tenant.
+# host's own tenant for the secret store it keys by tenant, and a port's
+# grant, which the gateway reads off a signed handle before it knows a
+# tenant, naming the tenant it was minted in (ADR 2080).
 [tool.arch-check.options.OM-02]
 tenantless = [
     "OutboxRow",
@@ -275,4 +285,5 @@ tenantless = [
     "ClaimantIdentity",
     "HostIdentity",
     "ExecDetail",
+    "PortGrant",
 ]

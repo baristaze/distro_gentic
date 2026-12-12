@@ -239,7 +239,6 @@ def build_platform_api(
         # A request to the port a session's kind declares crosses to the
         # host's calls on the shared cache, whichever process each reaches.
         ports=ports.kinds.port,
-        relay=build_port_relay(infra),
     )
     engine = build_services(
         managers,
@@ -259,6 +258,9 @@ def build_platform_api(
         managers,
         infra,
         watch,
+        # A request to the port a session's kind declares crosses to the
+        # host's calls on the shared cache, whichever process each reaches.
+        build_port_relay(infra),
         trusted.trust_operator,
         intake=intake,
         agent_automations=agent_automations[0],

@@ -78,12 +78,11 @@ def build_watch(
     kind_streams: KindStreamsInterface | None = None,
     clock: Callable[[], datetime] = utcnow,
     ports: Callable[[str], int | None] = lambda kind: None,
-    relay: PortRelayInterface | None = None,
 ) -> WatchManagerInterface:
     """`kind_streams` are a product's, which its claimants write for the
     items they hold; with none, every such stream is not found. `ports` is
-    the port each kind declares (`ProductKinds.port`), and `relay` carries
-    a request to it; with none, no port is served."""
+    the port each kind declares (`ProductKinds.port`); with none, no port
+    is served."""
     return WatchManagerImpl(
         managers.agent_sessions,
         managers.agents,
@@ -100,7 +99,6 @@ def build_watch(
         kind_streams=kind_streams,
         tenancy=managers.tenancy,
         ports=ports,
-        relay=relay,
         # A take of control waits a while for a host to restore a workspace
         # kept by snapshots.
         placed=PlacedWorkspacesRelayedImpl(

@@ -10,7 +10,7 @@ import contextlib
 import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from uuid import UUID, uuid5
+from uuid import UUID
 
 from pydantic import ValidationError
 
@@ -40,8 +40,9 @@ REREAD = timedelta(seconds=1)
 """How long a reader waits for a wake before it reads again anyway."""
 
 
-def _leg_stream(relay_id: UUID, side: Side) -> UUID:
-    return uuid5(relay_id, side.value)
+LEG_STREAMS = {Side.TO_HOST: UUID(int=1), Side.TO_VIEWER: UUID(int=2)}
+"""Each leg's stream in its relay's group: the group is the relay's own, so
+a side names one stream there."""
 
 
 class PortRelayImpl(PortRelayInterface):
@@ -98,23 +99,23 @@ class PortRelayImpl(PortRelayInterface):
         return None
 
     def leg(self, org_id: UUID, relay_id: UUID, side: Side) -> RelayLegInterface:
-        return _Leg(self, org_id, relay_id, side)
+        return RelayLegImpl(self, org_id, relay_id, side)
 
     async def end(self, host_id: UUID, relay_id: UUID) -> None:
         for side in Side:
-            await self._streams.end(relay_id, _leg_stream(relay_id, side))
+            await self._streams.end(relay_id, LEG_STREAMS[side])
         await self._streams.end(host_id, relay_id)
 
     async def _append(self, org_id: UUID, relay_id: UUID, side: Side, n: int, frame: bytes) -> None:
         await self._streams.append(
-            relay_id, _leg_stream(relay_id, side), [(n, frame)], self._leg_bounds
+            relay_id, LEG_STREAMS[side], [(n, frame)], self._leg_bounds
         )
         await self._wake(org_id, f"{LEG_KIND}.{side.value}", relay_id)
 
     async def _read(self, relay_id: UUID, side: Side, after: int) -> tuple[int, list[bytes]]:
         """The leg's frames after `after`, and the number of the oldest it
         still holds; none when the leg has not opened."""
-        stream = _leg_stream(relay_id, side)
+        stream = LEG_STREAMS[side]
         for held in await self._streams.read(relay_id, {stream: after}, self._leg_bounds):
             if held.stream == stream:
                 return held.first, [entry for _, entry in held.entries]
@@ -154,7 +155,7 @@ class PortRelayImpl(PortRelayInterface):
                 woken.set()
 
 
-class _Leg(RelayLegInterface):
+class RelayLegImpl(RelayLegInterface):
     def __init__(self, relay: PortRelayImpl, org_id: UUID, relay_id: UUID, side: Side) -> None:
         self._relay = relay
         self._org_id = org_id

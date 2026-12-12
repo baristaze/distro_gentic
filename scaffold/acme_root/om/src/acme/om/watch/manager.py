@@ -19,7 +19,6 @@ from acme.om.agent_sessions.types.agent_session import AgentSession
 from acme.om.context import RequestContext, TenantContext, transition
 from acme.om.exec_relay.types.exec import ExecProgress
 from acme.om.hosts.types.host import ClaimantIdentity
-from acme.om.watch.relay import PortRelayInterface
 from acme.om.watch.types.control import HandCommand, HandRun
 from acme.om.watch.types.live import (
     Appended,
@@ -77,12 +76,6 @@ class WatchManagerInterface(ABC):
         kind still declares the port it names. Any of them failing is
         `PortRefused`, as is a session gone from its tenant; no host holding
         the session's workspace is `PortUnserved`."""
-        ...
-
-    @abstractmethod
-    def port_relay(self) -> PortRelayInterface:
-        """System-internal: the relay that carries an admitted request to the
-        host and its answer back. `Unavailable` where none is wired."""
         ...
 
     # A product's streams, by the item a claimant holds.

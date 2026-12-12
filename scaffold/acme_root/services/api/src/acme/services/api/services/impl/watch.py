@@ -6,7 +6,7 @@ from acme.om.agent_sessions import AgentSessionsManagerInterface
 from acme.om.agent_sessions.types.agent_session import AgentSession
 from acme.om.agent_steps.types.stream import StreamPart, TextPart, ThinkingPart, ToolInputPart
 from acme.om.context import RequestContext, TenantContext
-from acme.om.exceptions import ValidationFailed
+from acme.om.exceptions import Unavailable, ValidationFailed
 from acme.om.hosts.types.host import ClaimantIdentity
 from acme.om.watch import WatchManagerInterface
 from acme.om.watch.relay import PortRelayInterface
@@ -97,10 +97,14 @@ def part_view(part: StreamPart) -> LivePartView:
 
 class WatchServiceImpl(WatchServiceInterface):
     def __init__(
-        self, watch: WatchManagerInterface, sessions: AgentSessionsManagerInterface
+        self,
+        watch: WatchManagerInterface,
+        sessions: AgentSessionsManagerInterface,
+        relay: PortRelayInterface | None = None,
     ) -> None:
         self._watch = watch
         self._sessions = sessions
+        self._relay = relay
 
     async def _viewed(self, ctx: TenantContext, session: AgentSession) -> AgentSessionView:
         """The session the hand took or gave back, its title opened."""
@@ -129,7 +133,9 @@ class WatchServiceImpl(WatchServiceInterface):
         return await self._watch.admit_port(rctx, handle, agent_session_id)
 
     def port_relay(self) -> PortRelayInterface:
-        return self._watch.port_relay()
+        if self._relay is None:
+            raise Unavailable("no port relay is wired: no port is served")
+        return self._relay
 
     async def read_live(
         self, rctx: RequestContext, handle: str, after: Sequence[str]
