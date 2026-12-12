@@ -302,7 +302,9 @@ The platform runs a pool of them in its cloud, a VM per session
 program inside their wall. A host outside the cloud is a client
 of the gateway, like the CLI, never a process of the platform's
 deployment. It opens every connection outward; the platform never calls
-in.
+in. The one request it carries in is a viewer's to the port its
+workspace's kind declares, and it fetches that one over a connection it
+opens too ([A Workspace's Port](#a-workspaces-port)).
 
 - **Its own credential.** A host enrolls once with its organization's
   enrollment token and receives a short-lived, rotating credential of a
@@ -325,8 +327,9 @@ in.
 - **Owner's ceilings.** A host enforces limits its owner sets and the
   platform cannot raise: the agent projects it serves, its minimum
   isolation, its egress, the paths it lets a result read, whether it
-  accepts people's commands, and the MCP servers it starts, each named
-  whole ([Connectors](#connectors)). A refusal names the ceiling that
+  accepts people's commands, whether it serves its workspaces' ports
+  ([A Workspace's Port](#a-workspaces-port)), and the MCP servers it
+  starts, each named whole ([Connectors](#connectors)). A refusal names the ceiling that
   refused. A compromised control plane still cannot widen what a host
   does.
 - **What it holds.** No database credential, no model key, no history:
@@ -581,9 +584,11 @@ inside the instance a host prepared. The branch, its commits, and the
 artifacts live elsewhere. After a loop, the instance stays warm for its
 kind's grace so a follow-up can reattach; then it is released. No grace
 runs past the provider's prompt-cache life, since a later follow-up
-writes its cached prefix again anyway. It is
-released at once when the session is archived or cancelled. A session
-that merely exists holds no machine.
+writes its cached prefix again anyway. The one hold past the grace is a
+viewer's live handle to the port the kind declares, bounded by its own
+ceiling ([A Workspace's Port](#a-workspaces-port)). It is
+released at once when the session is archived or cancelled, handle or
+not. A session that merely exists holds no machine.
 
 Before an instance is released, uncommitted work is committed to a
 snapshot ref and pushed, and the next loop that reaches the workspace is
@@ -736,7 +741,9 @@ read-only, through a vetting mirror; the platform's endpoints. Open
 egress is an explicit policy choice, recorded. A workspace never reaches
 the platform's internal network or a cloud metadata endpoint. No surface
 renders a URL from agent output as a fetch, such as an image in a
-comment or a mirror.
+comment or a mirror. The one way in is a member's request to the port
+the kind declares, which the workspace's host carries over a connection
+it opened; it widens no egress ([A Workspace's Port](#a-workspaces-port)).
 
 > **Principle:** A workspace is a cache of durable state, and its
 > snapshot is durable state, kept on the side of the wall where it
@@ -767,6 +774,74 @@ a tool output reads its bytes so far; a late viewer of a model stream sees
 the buffered tail. A video stream is an index of encoded segments, and a
 slow viewer drops the oldest, never the newest. The live view is a
 window onto the evidence, never a second world beside it.
+
+### A Workspace's Port
+
+`optional`
+
+An agent kind may declare one port its workspace serves, such as the
+server its agent runs to show what it builds. A member of the session's
+tenant reaches that port from a browser, live, the way a viewer reads a
+stream ([Live Streams](#live-streams)): by a short-lived, scoped handle,
+through the gateway, over a connection the host opened. Nothing is
+deployed, and no door opens into the host. The platform refuses a
+declared port no server can take as it loads the kind, and one declared
+by a kind that runs in no workspace.
+
+- **A handle, minted by the API alone.** A member who may read the
+  session asks the API for a handle, and the API mints one only for a
+  session whose kind declares a port. It names the session, the port,
+  the viewer, and when it expires, ten minutes on. It is signed for this
+  purpose alone, so a live read's handle never reaches a port, and a
+  port's handle reads no stream. A member removed from the tenant is
+  refused at the next mint, and reaches the port for what is left of a
+  handle they hold, and no longer.
+- **An origin of the session's own.** What the port serves is the
+  agent's work, and it runs in the viewer's browser. So it is served at
+  a host name that names the session, under a domain the deployment
+  sets for ports, never at the API's origin or the portal's. The first
+  request carries the handle. The gateway answers it with a cookie that
+  holds the handle on that origin alone, for no longer than the handle
+  lasts, and sends the viewer on without it.
+- **Refused at the gateway.** The gateway checks the handle's
+  signature, then its expiry, then that it names the session the host
+  name names, that the session's kind still declares the port it names,
+  and that a host holds the session's workspace. A request that fails
+  any of them is refused there: no handle, a lapsed one, another
+  session's, another tenant's, or one for another port. None of its
+  bytes reaches a host.
+- **The host dials out; it never listens.** The gateway asks the host
+  that holds the workspace over its control stream. The host fetches the
+  request, and sends the answer back, over connections it opens outward,
+  as it opens every other ([Workspace Hosts](#workspace-hosts)). It
+  passes the request to the declared port of that workspace alone, never
+  to another port, another workspace, or its own network, and only when
+  its owner's ceilings let it serve a port at all. HTTP passes,
+  and so does a WebSocket, which a dev server's live reload uses. A
+  connection lasts no longer than the handle that opened it; the viewer
+  opens the next with a new one.
+- **Egress is unchanged.** The relay carries a viewer's request in and
+  its answer out, and opens nothing for the workspace. What the
+  workspace's commands reach is still its allowlist
+  ([Egress](#egress)).
+- **A handle holds the instance.** While a handle is live, the session's
+  instance stays past its kind's grace, so a preview never dies while a
+  person watches it. Once the last handle lapses, the instance goes at
+  the grace's end or the handle's, whichever comes later. No handle
+  holds it more than an hour past the session's last loop, and archiving
+  or cancelling the session releases it at once, handle or not ([A
+  Workspace Is a Cache](#a-workspace-is-a-cache)).
+
+<!-- agents-only
+The handle is the watch's (`om/watch/rules.py`), signed under the live
+read's key, and a kind's port is `ProductKinds.ports`. The gateway's
+side is `gateway/ports.py`, which the served app puts ahead of every
+route for a session's host name; the host's is `apps/host/ports.py`. A
+relay's frames cross between API processes on the shared cache's
+streams (`om/watch/impl/relay.py`). The hold is the binding's
+`held_until`, which the runner's sweep reads
+(`agent_session_runner/workspaces.py`).
+-->
 
 ### Steering
 
