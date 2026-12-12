@@ -510,9 +510,9 @@ async def _down(socket: ClientProtocol, conduit: Conduit, answer: Answer) -> Non
             if not isinstance(event, Frame):
                 continue
             if event.opcode in (Opcode.TEXT, Opcode.BINARY):
-                text, message = event.opcode is Opcode.TEXT, [event.data]
+                text, message = event.opcode is Opcode.TEXT, [bytes(event.data)]
             elif event.opcode is Opcode.CONT:
-                message.append(event.data)
+                message.append(bytes(event.data))
             else:
                 continue
             if event.fin:

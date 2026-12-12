@@ -147,11 +147,12 @@ async def read_by_a_member(api: Stack, agent_session_id: UUID) -> httpx.Response
     async with httpx.AsyncClient(transport=api.transport) as browser:
         first = await browser.get(minted.json()["url"])
         assert first.status_code == 303 and browser.cookies.get(PORT_HANDLE)
+        page = await browser.get(f"http://{agent_session_id}.ports.test/")
         for _ in range(100):
-            page = await browser.get(f"http://{agent_session_id}.ports.test/")
             if page.status_code != 502:
-                return page
+                break
             await asyncio.sleep(0.1)
+            page = await browser.get(f"http://{agent_session_id}.ports.test/")
     return page
 
 

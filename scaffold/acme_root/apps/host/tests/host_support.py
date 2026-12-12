@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from email.utils import format_datetime
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -268,7 +269,7 @@ async def stack(
     tools: tuple[ToolInterface, ...] = SESSION_TOOLS,
     environment: str = "test",
     ports: PlatformPorts | None = None,
-    **settings: object,
+    **settings: Any,
 ) -> AsyncIterator[Stack]:
     """Over the memory storage, or over `storage`, where a tenant of its own
     is bootstrapped under a fresh slug, and over the local infra or `infra`,

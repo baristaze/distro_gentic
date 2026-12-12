@@ -26,6 +26,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route, WebSocketRoute
+from starlette.types import Message
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from acme.apps.host.agent import HostAgent
@@ -197,7 +198,8 @@ def forged(owner: TenantContext, agent_session_id: UUID, port: int, life: timede
 class Viewer:
     """A browser's WebSocket into the app, at a session's origin."""
 
-    def __init__(self, app: FastAPI, agent_session_id: UUID, cookie: str | None) -> None:
+    def __init__(self, app: FastAPI | None, agent_session_id: UUID, cookie: str | None) -> None:
+        assert app is not None, "the stack serves its app"
         headers = [
             (b"host", f"{agent_session_id}.ports.test".encode()),
             (b"origin", origin_of(agent_session_id).encode()),
@@ -221,17 +223,23 @@ class Viewer:
             "root_path": "",
         }
         self._app = app
-        self._in: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
-        self._out: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._in: asyncio.Queue[Message] = asyncio.Queue()
+        self._out: asyncio.Queue[Message] = asyncio.Queue()
         self._task: asyncio.Future[None] | None = None
 
-    async def open(self) -> dict[str, Any]:
+    async def _receive(self) -> Message:
+        return await self._in.get()
+
+    async def _send(self, message: Message) -> None:
+        await self._out.put(message)
+
+    async def open(self) -> Message:
         """What the gateway answers the open with: its accept, or its close."""
         await self._in.put({"type": "websocket.connect"})
-        self._task = asyncio.ensure_future(self._app(self._scope, self._in.get, self._out.put))
+        self._task = asyncio.ensure_future(self._app(self._scope, self._receive, self._send))
         return await self._next()
 
-    async def _next(self) -> dict[str, Any]:
+    async def _next(self) -> Message:
         """The app's next message; what it raised, when it ends with none."""
         assert self._task is not None
         message = asyncio.ensure_future(self._out.get())
@@ -243,8 +251,8 @@ class Viewer:
             raise TimeoutError("the app sent nothing")
         return message.result()
 
-    async def say(self, text: str | None = None, data: bytes | None = None) -> dict[str, Any]:
-        message: dict[str, Any] = {"type": "websocket.receive"}
+    async def say(self, text: str | None = None, data: bytes | None = None) -> Message:
+        message: Message = {"type": "websocket.receive"}
         message["text" if text is not None else "bytes"] = text if text is not None else data
         await self._in.put(message)
         return await self._next()
