@@ -1,0 +1,83 @@
+# ADR 2080: A viewer reaches the one port a session's kind declares, over its host's outward connections
+
+**Status**: accepted (2026-12-12)
+
+## Context
+
+An agent that builds something a person looks at, a page or an app,
+often runs a server for it in its workspace. The person wants to see it
+live, from a browser, while the agent works, without a deploy.
+
+Three walls stand in the way. A workspace's network opens outward only,
+to its allowlist. A host opens every connection outward, and the
+platform never calls in. And an instance is released at its kind's
+grace, whether or not someone still looks at what it serves.
+
+A tunnel per workspace, or a port the host publishes, would open a door
+into the host, past its owner's ceilings. A proxy at the API's own
+origin would run what the agent wrote with the API's cookies. Keeping
+the instance up for as long as a tab is open would hold a machine
+forever.
+
+## Decision
+
+**A kind declares one port.** A product names it beside its kinds
+(`ProductKinds.ports`), and the platform refuses one no server can take,
+one for a kind not its own, and one for a kind that runs in no
+workspace, as it loads the kinds. The platform's own kinds declare none.
+
+**A handle, minted by the API alone.** A member who may read the
+session asks for one (`POST /v1/agent-sessions/{id}/port`). It names
+the tenant, the session, the port, the viewer, and its expiry, ten
+minutes on, and is signed with the live read's key under a purpose of
+its own (`port-read:`), so neither handle stands in for the other.
+
+**An origin of the session's own.** The deployment sets an origin for
+ports (`port_origin`), and a session's port is served at its id, one
+label, directly under it. What the agent serves never runs at the
+API's or the portal's origin. The first request carries the handle; the
+gateway trades it for an `HttpOnly` cookie on that origin alone, for
+the handle's life, and redirects without it. Neither the handle nor the
+viewer's credential reaches the workspace, and a cookie of the handle's
+name the workspace sets never reaches the viewer.
+
+**The gateway refuses first.** A route ahead of every route of the API
+matches a session's origin and nothing else. It checks the handle's
+signature, its expiry, its session, the port the kind still declares,
+and that a host holds the workspace. A request that fails is refused
+there, and no frame of it is written.
+
+**The host fetches; it never listens.** An admitted request is asked of
+the host on its control stream. The host fetches the request's frames
+and posts the answer's, over calls it opens with its own credential, and
+passes the request to that one port of that one workspace: at its
+loopback for a VM of the cloud pool or a directory, and through a
+bridge `docker exec` runs inside a container, which may have no network
+the host reaches. HTTP is one exchange on a connection of its own; a
+WebSocket lasts until a side closes it or its handle lapses. The frames
+cross between the gateway's processes on the shared cache, so any
+process serves either end. A host carries a port only when its owner's
+ceilings say `serves_ports`; a VM of the cloud pool, the session's own
+wall, does.
+
+**A live handle holds the instance, under a ceiling.** Minting a handle
+writes its expiry on the session's binding (`held_until`). The sweep
+lets the instance go at its grace's end or the handle's, whichever is
+later, and never more than an hour past the pass that first found no
+run accounting for it. An archived session, or one whose last loop was
+cancelled, takes no grace and no hold.
+
+## Consequences
+
+- The workspace's egress is unchanged: the relay carries a viewer's
+  request in and its answer out, and opens nothing for the workspace.
+- A deployment that serves ports needs a wildcard name and certificate
+  for its origin of ports. One that sets none mints no handle, and says
+  so.
+- Each request crosses the cache and the host's two calls, so a page of
+  many small files is slower than a direct connection. A preview is for
+  looking, not for load.
+- A removed member reaches the port for what is left of a handle they
+  hold, and is refused at the next mint.
+- A viewer who keeps a tab open keeps a machine for at most an hour
+  after the agent's last loop, then the next loop prepares it again.

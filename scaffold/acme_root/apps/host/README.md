@@ -143,6 +143,16 @@ to serve the workspace of a session of theirs from their machine
   ceiling is answered as refused, so the agent reads why. A bare
   directory runs only as the host's dedicated user, which no transport
   here does yet, so an item at that mode is refused.
+- **Carries a viewer's request to a workspace's port.** A session whose
+  kind declares a port is served to a member who holds a live handle to
+  it. The platform asks the host on its control stream, and the host
+  fetches the request and sends the answer back over calls it opens, and
+  passes it to that one port of that one workspace: through a bridge
+  `docker exec` runs inside its container, or at the loopback of a VM of
+  the cloud pool. HTTP and WebSocket both pass. The host listens on
+  nothing, and carries a port only when its owner writes
+  `serves_ports = true`; otherwise each request is answered with that
+  refusal.
 - **Runs a tenant's MCP server for one call.** An `exec` item of the
   operation `mcp_call` names a server and one of its tools. The host
   starts the server its owner names under that name, with its
@@ -158,6 +168,7 @@ min_isolation = "container"                           # vm, container, or direct
 egress = ["github.com:443"]                           # or "open"
 readable = ["/srv/work"]
 people_commands = false
+serves_ports = false                                  # a viewer's request to a port
 items_at_once = 4
 
 [mcp_servers.tracker]
@@ -183,7 +194,10 @@ refused. What the item runs it reads from the gateway while it holds it:
 from the claim's `detail`, or, from a claim that carries none, by
 `ApiClient.exec_detail`; never from the payload (ADR 2004). A file or an
 output within the detail's `inline` rides in the item or its result
-(ADR 2076).
+(ADR 2076). A relay ask on the control stream starts
+`ports.PortsRelayImpl.carry`, which fetches through
+`ApiClient.relay_request` and answers through `ApiClient.answer_relay`
+(ADR 2080).
 -->
 
 ## Conventions

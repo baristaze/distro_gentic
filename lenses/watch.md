@@ -169,3 +169,37 @@ every part, neither coalesced nor throttled.
 **Severity.** medium
 
 **Check.** review
+
+## WAT-08 A viewer reaches a workspace's port by a live handle, over the host's outward calls
+
+**Principle.** An agent kind may declare one port its workspace serves.
+A member who may read the session reaches it from a browser by a
+short-lived handle signed for that purpose alone, at an origin of the
+session's own. The gateway refuses every request but a live handle's for
+that session and that port, before any of it reaches a host. The host
+fetches the request and answers over calls it opens, never listens, and
+passes the request to that one port of that one workspace, only when its
+owner's ceilings let it serve a port. A live handle holds the instance
+past its grace under a ceiling; archiving or cancelling releases it at
+once. The workspace's egress is unchanged.
+
+**Source.** Watching and Steering, A Workspace's Port; Workspace Hosts;
+A Workspace Is a Cache; Egress.
+
+**Look for.** How a port's handle is minted and checked; where a
+session's port is served; what the gateway admits; how a host reaches a
+workspace's port; what holds an instance, and what bounds the hold.
+
+**Violation.** A handle a live read's key verifies for a port, or the
+reverse; a port served at the API's or the portal's origin, or the
+handle passed on to the workspace; a request whose handle is missing,
+lapsed, another session's, or for another port, carried to a host; a
+host that listens, publishes the port, or passes a request to another
+port, another workspace, or its own network; a host that serves a port
+its owner's ceilings do not allow; a hold with no ceiling, or one an
+archived or cancelled session keeps; a relay that widens the
+workspace's egress.
+
+**Severity.** high
+
+**Check.** review
