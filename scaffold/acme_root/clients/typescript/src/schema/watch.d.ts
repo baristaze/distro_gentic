@@ -150,7 +150,9 @@ export interface paths {
         /**
          * Answer Relay
          * @description The workspace's answer, in frames, as the host reads them from the
-         *     port: sent on to the viewer as each lands, every keepalive dropped.
+         *     port: sent on to the viewer as each lands, every keepalive dropped. An
+         *     answer that stops before its last frame, its call broken or cut short,
+         *     closes the viewer's side at once, never at its handle's lapse.
          */
         post: operations["answer_relay"];
         delete?: never;

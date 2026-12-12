@@ -175,7 +175,7 @@ export interface components {
          * SpendBudgetScopeKind
          * @enum {string}
          */
-        SpendBudgetScopeKind: "agent_session" | "tree" | "person" | "agent_project" | "team" | "tenant";
+        SpendBudgetScopeKind: "agent_session" | "tree" | "agent_kind" | "person" | "agent_project" | "team" | "tenant";
         /**
          * UsagePageView
          * @description One page of the tenant's budgets with their usage, by budget id.

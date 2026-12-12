@@ -48,6 +48,7 @@ class SettableScope(StrEnum):
 class SpendBudgetScopeKind(StrEnum):
     agent_session = 'agent_session'
     tree = 'tree'
+    agent_kind = 'agent_kind'
     person = 'person'
     agent_project = 'agent_project'
     team = 'team'
