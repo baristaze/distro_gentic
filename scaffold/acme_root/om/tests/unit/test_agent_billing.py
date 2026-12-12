@@ -1,8 +1,9 @@
 """Money behind the engine's gate, over the memory storage: a cap and a bill
 read one row of one versioned price table, and every hold, settlement, and
 charge posts to the one ledger; a change of time zone never makes a second
-day's budget inside one real day; a credit counts only once its signed
-confirmation checks out, and a top-up raises no limit; a tenant nobody can
+day's budget inside one real day; an agent kind's month resets at the
+billing period, and a raise lifts its window alone; a credit counts only
+once its signed confirmation checks out, and a top-up raises no limit; a tenant nobody can
 name to pay spends nothing; a rate limit and a spend limit park apart and
 are told apart; and a call far above its session's norm parks for a person
 and pages the operator."""
@@ -60,7 +61,7 @@ from acme.om.language_models.types.fill import MAIN, Eligibility
 from acme.om.spend_budgets.impl.pricing import LIST_PRICES
 from acme.om.spend_budgets.pricing import ModelPrice, PriceRow, PriceTable, Rates
 from acme.om.spend_budgets.rules import agent_kind_scope, call_exposure, usage_spend
-from acme.om.spend_budgets.types.amount import Spend
+from acme.om.spend_budgets.types.amount import Amount, Spend
 from acme.om.spend_budgets.types.spend_breach import Refusal
 from acme.om.spend_budgets.types.spend_budget import (
     SpendBudgetScope,
@@ -514,6 +515,89 @@ async def test_a_hold_names_its_sessions_kind_and_agent_project_once_each(
     assert sorted((s.kind, s.key) for s in request.scopes) == sorted(
         (s.kind, s.key) for s in expected
     )
+
+
+# A kind's month follows the billing period, and a raise lifts its window alone.
+
+
+async def test_a_kinds_month_resets_at_the_billing_period_and_a_raise_lifts_its_window_alone(
+    tmp_path: Path,
+) -> None:
+    """A month's budget on the assistant's kind, its billing period anchored
+    mid-month: once the kind's spend fills it, an assistant's call is
+    refused at the platform's call gate past the calendar month's turn,
+    until the period ends. A one-time raise lets calls in within the
+    window; the next period starts at the budget's own amount, and the
+    raise stays behind in the window it was made for."""
+    money = money_over(tmp_path)
+    clock = money.loop.clock
+    clock.now = at("2026-10-17T09:30:00")
+    await money.open(unit_plan="team")
+    loop, owner = money.loop, money.loop.owner
+    scope = agent_kind_scope(owner.org_id, ASSISTANT.name)
+    cap = 1_000_000
+    budget = await loop.managers.spend_budgets.create_spend_budget(
+        owner, make_spend_budget(scope.kind, scope.key, window=WindowKind.MONTH, cost_micros=cap)
+    )
+    ours = await loop.start(ASSISTANT.name)
+    fills = await loop.managers.language_models.resolve_fill_set(
+        owner, ours, ASSISTANT.roles, Eligibility()
+    )
+    fill = fills.fill_for(MAIN)
+    assert fill is not None
+    model_call = ModelCall(model=fill.model, messages=(), max_output_tokens=4_000)
+
+    async def fill_window() -> None:
+        """The kind's spend in the current window, up to the budget's
+        amount: a hold on the kind's scope, settled whole."""
+        request = SpendHoldRequest(
+            spender_id=owner.user_id,
+            scopes=(scope,),
+            exposure=Spend(cost_micros=cap, tokens=0),
+            agent_session_id=ours,
+            purpose=MAIN,
+        )
+        hold = await money.gate.authorize_priced(owner, request, None)
+        assert isinstance(hold, FundedHold), hold
+        await money.gate.settle(owner, hold.id, Billed(usage=hold.hold.exposure))
+
+    async def held() -> bool:
+        """Whether an assistant's call is held, released at once if so."""
+        try:
+            call_id = await money.calls.authorize(
+                owner, ours, spender(owner), MAIN, fill, model_call, credential="platform"
+            )
+        except SpendBudgetRefused as refused:
+            (breach,) = refused.refusal.breaches
+            assert breach.spend_budget_id == budget.id
+            assert breach.resets_at == at("2026-11-17T09:30:00"), "the period's end"
+            return False
+        await money.calls.settle(owner, call_id, None, billed=False, site=None)
+        return True
+
+    assert await held(), "a call fits the empty window"
+    await fill_window()
+    assert not await held()
+    clock.now = at("2026-11-01T00:00:00")
+    assert not await held(), "the calendar month's turn resets nothing"
+
+    await money.agent_billing.raise_once(owner, budget.id, Amount(cost_micros=cap))
+    assert await held(), "the raise lets the next call in"
+    await fill_window()
+    clock.now = at("2026-11-17T09:29:59")
+    assert not await held(), "the raise is spent"
+
+    clock.now = at("2026-11-17T09:30:00")
+    assert await held(), "the next period starts empty"
+    await fill_window()
+    tally = await money.agent_billing.get_spend(owner, budget.id)
+    assert (tally.window_start, tally.spent_cost_micros) == (at("2026-11-17T09:30:00"), cap)
+    with pytest.raises(SpendBudgetRefused) as refused:
+        await money.calls.authorize(
+            owner, ours, spender(owner), MAIN, fill, model_call, credential="platform"
+        )
+    (breach,) = refused.value.refusal.breaches
+    assert breach.resets_at == at("2026-12-17T09:30:00"), "no raise carried into this period"
 
 
 async def test_a_spending_job_is_held_settled_and_charged_in_the_one_ledger(

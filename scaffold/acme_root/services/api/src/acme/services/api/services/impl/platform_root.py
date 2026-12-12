@@ -271,7 +271,7 @@ def build_platform_services(
         ),
         exec_relay=exec_relay,
         intake=IntakeServiceImpl(intake),
-        budgets=BudgetsServiceImpl(managers.spend_budgets, agent_billing),
+        budgets=BudgetsServiceImpl(managers.spend_budgets, agent_billing, managers.kinds),
         agent_billing=AgentBillingServiceImpl(agent_billing),
         agent_automations=AgentAutomationsServiceImpl(agent_automations),
         park_alerts=ParkAlertsServiceImpl(park_alerts),
