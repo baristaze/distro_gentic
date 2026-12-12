@@ -8,7 +8,8 @@ topped up by a payment the provider confirmed, or granted by an operator
 who may write; a payment wakes every session parked on the funds, those
 the payer does not see among them. Each route answers the ledger entry it posted, the session
 pending with its park gone and the work that runs it queued, and the next
-run goes on to its end.
+run goes on to its end. A budget set on one agent kind parks that kind's
+sessions alone: another kind's session in the tenant runs on.
 
 Anyone else is refused, and the session stays parked: a member who may not
 approve or raise, a viewer who may not pay, a payment whose signature does
@@ -41,7 +42,7 @@ from acme.integrations.model_providers.registry import scripted_model_providers
 from acme.integrations.model_providers.scripted import ModelProviderScriptedImpl
 from acme.integrations.model_providers.types import ProviderName
 from acme.integrations.payments.twin import PaymentProviderTwinImpl
-from acme.om.agent_billing.impl.gate import MoneyGateImpl, MoneyGateOptions
+from acme.om.agent_billing.impl.gate import MoneyCallGateImpl, MoneyGateImpl, MoneyGateOptions
 from acme.om.agent_billing.impl.pager import OperatorPagerMemoryImpl
 from acme.om.agent_billing.root import build_agent_billing, build_money_gate
 from acme.om.agent_billing.rules import ANOMALY_UNLOCK, FUNDS_UNLOCK, AnomalyGuard
@@ -57,6 +58,7 @@ from acme.om.base import new_id, utcnow
 from acme.om.context import OperatorRole, Role, TenantContext
 from acme.om.language_models.types.fill import MAIN
 from acme.om.platform_root import PlatformPorts, ProductKinds
+from acme.om.spend_budgets.rules import agent_kind_scope
 from acme.om.spend_budgets.types.amount import Spend
 from acme.om.spend_budgets.types.spend_budget import SpendBudgetScope, SpendBudgetScopeKind
 from acme.om.spend_budgets.types.spend_hold import Billed, SpendHoldRequest
@@ -74,6 +76,8 @@ STEWARD = AgentKind(
     authority=AuthorityMode.STEADY,
     tree=TreeLimits(height=1, count=0),
 )
+SCRIBE = STEWARD.model_copy(update={"name": "scribe"})
+"""Another kind of the product's, run beside the steward."""
 UNIT_PLANS_HERE = UnitPlanCatalog(
     unit_plans=(
         *UNIT_PLANS.unit_plans,
@@ -160,13 +164,14 @@ class Case:
     def say(self, *turns: ModelReply) -> None:
         self.model.add(*turns)
 
-    async def started(self, by: Role = Role.MEMBER) -> str:
-        """A session the person started and spoke to: its loop waits for a run."""
+    async def started(self, by: Role = Role.MEMBER, kind: str = STEWARD.name) -> str:
+        """A session of `kind` the person started and spoke to: its loop waits
+        for a run."""
         person = self[by]
         made = await self.client.post(
             "/v1/agent-sessions",
             headers=created(person),
-            json={"kind": "steward", "title": "t", "agent_project_id": AGENT_PROJECT_ID},
+            json={"kind": kind, "title": "t", "agent_project_id": AGENT_PROJECT_ID},
         )
         assert made.status_code == 201, made.text
         agent_session_id = made.json()["id"]
@@ -266,7 +271,8 @@ def container(
         IdentityProviderTwinImpl(), IdentityProviderTwinImpl(project="operators"), providers
     )
     ports = PlatformPorts(
-        spend_budget_gate=gate, kinds=ProductKinds(agents=(STEWARD,), tools=lambda _managers: ())
+        spend_budget_gate=gate,
+        kinds=ProductKinds(agents=(STEWARD, SCRIBE), tools=lambda _managers: ()),
     )
     return build_container(tmp_path, storage, integrations, ports=ports, payments=payments)
 
@@ -376,6 +382,69 @@ async def test_a_budget_a_call_passes_is_raised_for_its_window_by_a_person_who_s
     budget = await case.client.get(f"/v1/spend-budgets/{spend_budget_id}", headers=case[Role.OWNER])
     assert budget.json()["cost_micros"] == 1, "the budget's own amount is unchanged"
     await case.runs_again(agent_session_id, raised, runs)
+
+
+# A budget on one agent kind: that kind's sessions park on it, and no other's.
+
+
+async def test_a_kinds_spent_budget_parks_that_kinds_session_and_another_kind_runs_on(
+    case: Case, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A month's budget the owner sets through the route on the steward's
+    kind, once the kind's spend fills it, parks the next model call of a
+    steward's session at the platform's call gate, on that budget; a
+    scribe's session in the same tenant runs to its end."""
+    gated: list[str] = []
+    authorize = MoneyCallGateImpl.authorize
+
+    async def seen(
+        gate: MoneyCallGateImpl, ctx: TenantContext, agent_session_id: UUID, *args: Any, **kw: Any
+    ) -> UUID:
+        gated.append(str(agent_session_id))
+        return await authorize(gate, ctx, agent_session_id, *args, **kw)
+
+    monkeypatch.setattr(MoneyCallGateImpl, "authorize", seen)
+    await case.seat("starter")
+    made = await case.client.post(
+        "/v1/spend-budgets",
+        headers=created(case[Role.OWNER]),
+        json={
+            "scope_kind": "agent_kind",
+            "agent_kind": STEWARD.name,
+            "window_kind": "month",
+            "cost_micros": 1_000,
+        },
+    )
+    assert made.status_code == 201, made.text
+    spend_budget_id = made.json()["id"]
+    steward = await case.started()
+    scribe = await case.started(kind=SCRIBE.name)
+    member = await case.ctx(case[Role.MEMBER])
+    # The steward's spend fills its kind's budget: a hold on the kind's
+    # scope, settled whole.
+    request = SpendHoldRequest(
+        spender_id=member.user_id,
+        scopes=(agent_kind_scope(case.org_id, STEWARD.name),),
+        exposure=Spend(cost_micros=1_000, tokens=0),
+        agent_session_id=UUID(steward),
+        purpose=MAIN,
+    )
+    hold = await case.gate.authorize_priced(member, request, None)
+    assert isinstance(hold, FundedHold), hold
+    await case.gate.settle(member, hold.id, Billed(usage=hold.hold.exposure))
+    usage = (await case.client.get("/v1/usage", headers=case[Role.OWNER])).json()["items"]
+    assert [(i["budget"]["id"], i["spent_cost_micros"]) for i in usage] == [
+        (spend_budget_id, 1_000)
+    ]
+
+    await case.run(steward)
+    case.say(reply(said("Three dropped.")))
+    run = await case.run(scribe)
+
+    assert gated == [steward, scribe], "each call passed the platform's call gate"
+    assert (await case.parked_on(steward))["unlock"] == spend_budget_id
+    assert (run.end, run.outcome) == (RunEnd.ENDED, LoopOutcome.SUCCEEDED), run
+    assert case.model.remaining == 0, "the scribe's call reached the model"
 
 
 # Funds that cover no call: a payment the provider confirmed, or a grant.

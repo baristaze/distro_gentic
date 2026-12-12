@@ -29,6 +29,10 @@ class AmountRequest(BaseModel):
     tokens: Annotated[Tokens | None, Field(title='Tokens')] = None
 
 
+class AgentKind(RootModel[str]):
+    root: Annotated[str, Field(max_length=200, min_length=1, title='Agent Kind')]
+
+
 class WindowSeconds(RootModel[int]):
     root: Annotated[int, Field(ge=1, title='Window Seconds')]
 
@@ -42,6 +46,7 @@ class SettableScope(StrEnum):
 
     person = 'person'
     agent_project = 'agent_project'
+    agent_kind = 'agent_kind'
     tenant = 'tenant'
 
 
@@ -67,9 +72,17 @@ class WindowKind(StrEnum):
 class BudgetView(BaseModel):
     """
     A budget: its scope, its window, its amount, and the version a change
-    of the amount names in `If-Match`.
+    of the amount names in `If-Match`. A budget on an agent kind's sessions
+    names the kind in `agent_kind`, and every other budget names none.
     """
 
+    agent_kind: Annotated[
+        str | None,
+        Field(
+            description="The agent kind's name, for a budget on one kind's sessions.",
+            title='Agent Kind',
+        ),
+    ]
     cost_micros: Annotated[int | None, Field(title='Cost Micros')]
     id: Annotated[UUID, Field(title='Id')]
     scope_key: Annotated[str, Field(title='Scope Key')]
@@ -85,12 +98,16 @@ class CreateBudgetRequest(BaseModel):
     A budget over a scope and a window, in reference cost (millionths),
     native tokens, or both. A person's and an agent project's scope is keyed by its
     id; a tenant's is the tenant itself, so its key is left out or names the
-    tenant. A span window has a length in seconds, and no other window has.
+    tenant. An agent kind's scope names the kind by its name in `agent_kind`
+    and no key: the budget binds that kind's sessions in the caller's tenant
+    alone (ADR 2081). A span window has a length in seconds, and no other
+    window has.
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
+    agent_kind: Annotated[AgentKind | None, Field(title='Agent Kind')] = None
     cost_micros: Annotated[CostMicros | None, Field(title='Cost Micros')] = None
     scope_key: Annotated[UUID | None, Field(title='Scope Key')] = None
     scope_kind: SettableScope

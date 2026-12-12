@@ -1,10 +1,12 @@
 from uuid import UUID
 
 from acme.om.agent_billing import AgentBillingManagerInterface
+from acme.om.agents.types.kind import AgentKindCatalog
 from acme.om.base import utcnow
 from acme.om.context import TenantContext
 from acme.om.exceptions import ValidationFailed
 from acme.om.spend_budgets import SpendBudgetsManagerInterface
+from acme.om.spend_budgets.rules import agent_kind_scope
 from acme.om.spend_budgets.types.amount import Amount
 from acme.om.spend_budgets.types.spend_budget import SpendBudget, SpendBudgetScopeKind
 from acme.services.api.services.budgets import BudgetsServiceInterface
@@ -25,23 +27,37 @@ USAGE = "usage"
 
 class BudgetsServiceImpl(BudgetsServiceInterface):
     def __init__(
-        self, budgets: SpendBudgetsManagerInterface, agent_billing: AgentBillingManagerInterface
+        self,
+        budgets: SpendBudgetsManagerInterface,
+        agent_billing: AgentBillingManagerInterface,
+        kinds: AgentKindCatalog,
     ) -> None:
         """`agent_billing` reads each budget's spend from the one ledger the money
-        gate holds and settles in, in the tenant's own windows."""
+        gate holds and settles in, in the tenant's own windows. `kinds` is every
+        kind a session starts on, the platform's shipped kinds and the
+        product's: a budget on a kind names one of them."""
         self._budgets = budgets
         self._agent_billing = agent_billing
+        self._kind_names = frozenset(kind.name for kind in kinds.kinds)
 
     async def create_spend_budget(
         self, ctx: TenantContext, body: CreateBudgetRequest, spend_budget_id: UUID
     ) -> BudgetView:
-        key = body.scope_key
+        key = str(body.scope_key)
         if body.scope_kind is SettableScope.TENANT:
             # The gate charges a tenant's scope under the tenant's own id, so
             # any other key is a budget nothing would ever be held to.
-            if key not in (None, ctx.org_id):
+            if body.scope_key not in (None, ctx.org_id):
                 raise ValidationFailed("scope_key: a tenant's budget is the tenant's own")
-            key = ctx.org_id
+            key = str(ctx.org_id)
+        elif body.scope_kind is SettableScope.AGENT_KIND:
+            # The key is the caller's own tenant and the kind's name, as the
+            # gate charges every call of a session: a name no session can
+            # start on is a budget nothing would ever be held to (ADR 2081).
+            kind = body.agent_kind or ""
+            if kind not in self._kind_names:
+                raise ValidationFailed(f"agent_kind: no agent kind {kind} runs here")
+            key = agent_kind_scope(ctx.org_id, kind).key
         now = utcnow()
         budget = built(
             SpendBudget,
@@ -52,7 +68,7 @@ class BudgetsServiceImpl(BudgetsServiceInterface):
                 "created_by": ctx.user_id,
                 "updated_by": ctx.user_id,
                 "scope_kind": SpendBudgetScopeKind(body.scope_kind),
-                "scope_key": str(key),
+                "scope_key": key,
                 "window_kind": body.window_kind,
                 "window_seconds": body.window_seconds,
                 "cost_micros": body.cost_micros,

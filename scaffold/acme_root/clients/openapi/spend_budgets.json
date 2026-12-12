@@ -73,8 +73,21 @@
         "type": "object"
       },
       "BudgetView": {
-        "description": "A budget: its scope, its window, its amount, and the version a change\nof the amount names in `If-Match`.",
+        "description": "A budget: its scope, its window, its amount, and the version a change\nof the amount names in `If-Match`. A budget on an agent kind's sessions\nnames the kind in `agent_kind`, and every other budget names none.",
         "properties": {
+          "agent_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent kind's name, for a budget on one kind's sessions.",
+            "readOnly": true,
+            "title": "Agent Kind"
+          },
           "cost_micros": {
             "anyOf": [
               {
@@ -136,15 +149,29 @@
           "window_seconds",
           "cost_micros",
           "tokens",
-          "version"
+          "version",
+          "agent_kind"
         ],
         "title": "BudgetView",
         "type": "object"
       },
       "CreateBudgetRequest": {
         "additionalProperties": false,
-        "description": "A budget over a scope and a window, in reference cost (millionths),\nnative tokens, or both. A person's and an agent project's scope is keyed by its\nid; a tenant's is the tenant itself, so its key is left out or names the\ntenant. A span window has a length in seconds, and no other window has.",
+        "description": "A budget over a scope and a window, in reference cost (millionths),\nnative tokens, or both. A person's and an agent project's scope is keyed by its\nid; a tenant's is the tenant itself, so its key is left out or names the\ntenant. An agent kind's scope names the kind by its name in `agent_kind`\nand no key: the budget binds that kind's sessions in the caller's tenant\nalone (ADR 2081). A span window has a length in seconds, and no other\nwindow has.",
         "properties": {
+          "agent_kind": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Kind"
+          },
           "cost_micros": {
             "anyOf": [
               {
@@ -212,6 +239,7 @@
         "enum": [
           "person",
           "agent_project",
+          "agent_kind",
           "tenant"
         ],
         "title": "SettableScope",

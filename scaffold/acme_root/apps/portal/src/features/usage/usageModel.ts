@@ -25,17 +25,23 @@ export function windowLine(kind: string, seconds: number | null): string {
 }
 
 /** What a budget bounds, in words, naming a person or an agent project where the
- * screen knows it. */
-export function scopeLine(kind: string, key: string, nameOf: { person: (id: string) => string; agentProject: (id: string) => string }): string {
-  switch (kind) {
+ * screen knows it, and an agent kind by the name the budget carries. */
+export function scopeLine(
+  budget: Pick<spend_budgets.BudgetUsageView["budget"], "scope_kind" | "scope_key" | "agent_kind">,
+  nameOf: { person: (id: string) => string; agentProject: (id: string) => string },
+): string {
+  const key = budget.scope_key;
+  switch (budget.scope_kind) {
     case "tenant":
       return "the org";
     case "person":
       return nameOf.person(key);
     case "agent_project":
       return `the agent project ${nameOf.agentProject(key)}`;
+    case "agent_kind":
+      return `the agent kind ${budget.agent_kind ?? key}`;
     default:
-      return `the ${kind} ${key}`;
+      return `the ${budget.scope_kind} ${key}`;
   }
 }
 
@@ -46,7 +52,7 @@ function amountLine(spent: number, held: number, amount: number | null, show: (v
 
 const tokenCount = (value: number) => value.toLocaleString();
 
-export function usageRow(usage: spend_budgets.BudgetUsageView, nameOf: Parameters<typeof scopeLine>[2]): UsageRow {
+export function usageRow(usage: spend_budgets.BudgetUsageView, nameOf: Parameters<typeof scopeLine>[1]): UsageRow {
   const { budget } = usage;
   const shares = [
     budget.cost_micros ? (usage.spent_cost_micros + usage.held_cost_micros) / budget.cost_micros : null,
@@ -54,7 +60,7 @@ export function usageRow(usage: spend_budgets.BudgetUsageView, nameOf: Parameter
   ].filter((share): share is number => share !== null);
   return {
     id: budget.id,
-    scope: scopeLine(budget.scope_kind, budget.scope_key, nameOf),
+    scope: scopeLine(budget, nameOf),
     window: windowLine(budget.window_kind, budget.window_seconds),
     cost: amountLine(usage.spent_cost_micros, usage.held_cost_micros, budget.cost_micros, costLine),
     tokens: amountLine(usage.spent_tokens, usage.held_tokens, budget.tokens, tokenCount),
