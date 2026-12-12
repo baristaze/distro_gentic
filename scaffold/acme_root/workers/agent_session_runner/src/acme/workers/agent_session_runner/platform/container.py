@@ -11,6 +11,7 @@ from acme.infra.root import InfraInterface
 from acme.infra.transports import TransportInterface
 from acme.integrations.mcp.sdk import McpClientSdkImpl
 from acme.integrations.root import IntegrationsInterface
+from acme.om import product_namespaces
 from acme.om.agent_automations import AgentAutomationsManagerInterface
 from acme.om.agent_automations.root import agent_automation_principals, build_agent_automations
 from acme.om.agent_billing.root import build_money_gate, refuse_open_money
@@ -215,6 +216,8 @@ def build_runner_platform(
             agent_session_projects=ports.agent_session_projects,
             workspace_agent_projects=ports.workspace_agent_projects,
             product_kinds=ports.kinds,
+            # The product's namespaces, built once here, which its tools read.
+            product_namespaces=product_namespaces.PRODUCT_NAMESPACES,
             tools_layer=layers,
             # A spawn and a hand-off make sessions here, each with its kind's
             # kind manual.

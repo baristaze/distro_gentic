@@ -14,7 +14,7 @@ from acme.om.base import new_id, utcnow
 from acme.om.context import Role
 from acme.workers.maintenance.main import build_loop
 
-from contracts.product_namespace import NAMESPACES, PARCELS, Parcels
+from contracts.product_namespace import NAMESPACE, NAMESPACES, PARCELS, Parcels
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +30,7 @@ async def test_a_declared_namespaces_purge_runs_before_the_purge_it_names(
     (swept,) = container.platform.products
     parcels = swept.managers
     assert isinstance(parcels, Parcels)
+    assert parcels is container.managers.products.of(NAMESPACE), "the root's, as a tool's"
     loop = build_loop(container)
     order = list(loop._purges)  # pyright: ignore[reportPrivateUsage]
     assert order.index(PARCELS) == order.index("change_events") - 1, (

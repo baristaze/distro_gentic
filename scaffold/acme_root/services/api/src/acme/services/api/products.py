@@ -1,7 +1,8 @@
 """What a product adds to the platform's API, declared once in
 `product_api.py`: each namespace's routers, and its service factory, over
-the managers its namespace builds (`acme.om.platform_root.ProductNamespace`),
-the platform's managers, and the live parts the API builds (`ProductLive`).
+the managers the root built once for its namespace
+(`acme.om.platform_root.ProductNamespace`), the platform's managers, and the
+live parts the API builds (`ProductLive`).
 Its routers name the service through the resolver
 `gateway.platform_resolve.product_service`. HOSTED serves the routers
 beside the platform's, and the services root holds the service by the
@@ -13,8 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from acme.om.platform_root import PlatformManagers, ProductNamespace, ProductNamespaces
-from acme.om.storage.root import StorageInterface
+from acme.om.platform_root import PlatformManagers, ProductNamespace
 from acme.om.watch import WatchManagerInterface
 from acme.om.watch.kinds import KindStreamsInterface
 
@@ -46,11 +46,10 @@ class ProductApiNamespace[M]:
     routers: tuple[APIRouter, ...]
     service: Callable[[M, PlatformManagers, ProductLive], object]
 
-    def service_over(
-        self, storage: StorageInterface, managers: PlatformManagers, live: ProductLive
-    ) -> object:
-        """The namespace's service, over its managers built once here."""
-        return self.service(self.namespace.build(storage, managers), managers, live)
+    def service_over(self, managers: PlatformManagers, live: ProductLive) -> object:
+        """The namespace's service, over the managers the root built for it,
+        the same ones the product's tools read in this process."""
+        return self.service(managers.products.of(self.namespace), managers, live)
 
 
 @dataclass(frozen=True)
@@ -68,17 +67,11 @@ class ProductApi:
         """Each namespace's routers, by its name."""
         return {served.namespace.name: served.routers for served in self.namespaces}
 
-    def services(
-        self,
-        storage: StorageInterface,
-        managers: PlatformManagers,
-        declared: ProductNamespaces,
-        live: ProductLive,
-    ) -> dict[str, object]:
+    def services(self, managers: PlatformManagers, live: ProductLive) -> dict[str, object]:
         """Each namespace's service, by its name. A namespace served here and
-        not `declared` beside the product's kinds is refused at boot, since
-        the maintenance worker would never purge its rows."""
-        swept = {namespace.name for namespace in declared.namespaces}
+        not declared to the root beside the product's kinds is refused at
+        boot, since the maintenance worker would never purge its rows."""
+        swept = {namespace.name for namespace in managers.products.declared.namespaces}
         for served in self.namespaces:
             if served.namespace.name not in swept:
                 raise ValueError(
@@ -86,6 +79,5 @@ class ProductApi:
                     "so nothing purges it"
                 )
         return {
-            served.namespace.name: served.service_over(storage, managers, live)
-            for served in self.namespaces
+            served.namespace.name: served.service_over(managers, live) for served in self.namespaces
         }

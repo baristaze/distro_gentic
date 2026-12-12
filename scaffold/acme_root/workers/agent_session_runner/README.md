@@ -89,7 +89,9 @@ The agent kinds and the tools are the product's, declared once in
 `PRODUCT_KINDS` (`om/src/acme/om/product_kinds.py`). `RunnerContainer.build`
 reads it, as the API's container does, since a session starts on a kind
 the API knows and runs here. A product's tool is built over the managers,
-read when it is called. An entry point that sets ports of its own sets
+read when it is called, and reaches the managers of each namespace the
+product declares through them (`products.of`), which the root builds once
+here from `PRODUCT_NAMESPACES`. An entry point that sets ports of its own sets
 `kinds=` among them, as `tests/e2e_runner.py` does. The one part `main`
 takes beside its ports is the reader the engine's read tool reads an
 attachment's text through; with none, every read is refused.
