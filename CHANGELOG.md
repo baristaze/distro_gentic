@@ -5,46 +5,44 @@ included, stay on its GitHub release. Releases are tagged
 `vMAJOR.MINOR.PATCH`; see `CONTRIBUTING.md` for what bumps which
 number.
 
-## 0.37.0 (2026-12-10)
+## 0.38.0 (2026-12-12)
 
-A lead hands work to a product's own kinds, not only the software
-engineer, and checks the change it carried with a validation session
-at the commit its tree delivered. That session runs on the base the
-delivering session pinned, on the same side of the tenant's wall.
-Minor, with no reversal.
+A local stack on the `container` workspace backend validates a
+session's work on the platform's executor, so a local session ends with
+a result the gate judged. The base moves to the engine's v0.31.0, on
+the guideline's v0.67.0: a tunable number has one home, and the
+identity twin signs in through its own page. Minor. It reverses one
+rule by name: `local` no longer keeps the loud null on the `container`
+or `vm` backend.
 
-To move, an environment runs its migrations: the core chain adds one
-nullable column to validation sessions. A product that names kinds of
-its own for a hand-off declares them in `ProductKinds.handoffs`; one
-that names none keeps the software engineer's hand-off alone.
+To move, an environment needs no migration. A local stack that
+validates sets `ACME_AGENT_WORKSPACE_BACKEND=container`; on `none`,
+`host`, or `account`, validation is refused and names the backend. A
+product's own settings whose numeric default repeats an options field
+read it from that field (CON-07).
 
 ### Added
 
-- A hand-off is a tool per kind, `hand_off_to_<kind>`, with a title
-  and an objective as its only input. A product names the kinds of its
-  own a hand-off may start (`ProductKinds.handoffs`), and a name that is
-  no kind of the product's, or one a person may not start, is refused
-  at boot. The software engineer's hand-off keeps its definition. ADR
-  2078 (#251).
-- A lead's `validation_sessions` toolset: `start_validation_session`
-  starts a validation session at a commit a session of its own tree
-  delivered, with a check its agent project's policy declares, through
-  the same start a member or CI uses; `read_validation_session` answers
-  its verdict, waiting while it is queued. The agent project and the
-  base are the tree's, never the model's (#253).
+- In `local`, the root wires the platform's executor on the `container`
+  or `vm` workspace backend. On `container`, each run gets a new
+  container with no egress. A local stack's VMs cannot close egress, so
+  on `vm` only a session inside its tenant's wall validates, on a host
+  of its pool. On `none`, `host`, or `account`, the loud null stays and
+  names the backend. Each process sets the executor's isolation to its
+  workspace backend's. ADR 2024 (#259).
+- The engine's v0.31.0, on the guideline's v0.67.0: CON-07 and
+  `option_default`, `GET /v1/retention`, the identity twin's sign-in
+  page (ADR 0110), and the identity provider `make up` reads from
+  `.env`. The platform's API hands the retention view to the engine's
+  services, the local stack's compose defaults use the ports
+  `.env.example` shows, and the VM boot bound has one home,
+  `BOOT_WITHIN` (#260).
 
 ### Fixed
 
-- A validation session of a session's work runs on that session's pin:
-  its workspace base, and its side of the tenant's wall. A pin comes
-  only from a session of the check's agent project in the starter's
-  tenant; any other, or one that is gone, refuses the validation
-  session rather than run it bare or in the cloud. ADRs 2062, 2024, and
-  2079 (#254).
-- A local run serves the platform's agents with `.env.example` copied
-  whole: it sets `ACME_CORPUS_ROOT` to the tree, and the compose
-  stack's API and maintenance worker name `/app`. Outside local, a
-  process that names no corpus is still refused at boot (#252).
-- The portal's routes and watermark tests run on the empty product
-  slot, so a product that fills the chip or the new-org page keeps the
-  base's suite green (#255).
+- The forge's twin names a pull request by its repository and branch,
+  and numbers it above every number its repository holds, kept as a ref
+  of its own, so a process started again never answers an earlier
+  session's pull request with a newer branch (#257).
+- The host's timing tests measure against their own run, so they hold
+  on a loaded machine (#258).
