@@ -37,7 +37,7 @@ from websockets.client import ClientProtocol
 from websockets.exceptions import InvalidState, ProtocolError
 from websockets.frames import Frame, Opcode
 from websockets.http11 import Response
-from websockets.protocol import State
+from websockets.protocol import Event, State
 from websockets.typing import Subprotocol
 from websockets.uri import parse_uri
 
@@ -406,13 +406,13 @@ class PortsRelayImpl(PortsInterface):
                 handshake.headers[name] = value
             socket.send_request(handshake)
             await _flushed(socket, conduit)
-            status = await _opened(socket, conduit)
+            status, early = await _opened(socket, conduit)
             if socket.state is not State.OPEN:
                 await answer.put(head(AnswerHead(status=status)))
                 await answer.end()
                 return
             await answer.put(head(AnswerHead(status=101, subprotocol=socket.subprotocol)))
-            await _carried(socket, conduit, incoming, answer)
+            await _carried(socket, conduit, incoming, answer, early)
         finally:
             await conduit.close()
 
@@ -472,28 +472,35 @@ async def _flushed(socket: ClientProtocol, conduit: Conduit) -> None:
     await conduit.send(b"".join(socket.data_to_send()))
 
 
-async def _opened(socket: ClientProtocol, conduit: Conduit) -> int:
+async def _opened(socket: ClientProtocol, conduit: Conduit) -> tuple[int, list[Event]]:
     """Reads the server's answer to the handshake: its status, 101 when it
-    took the socket."""
+    took the socket, and what the server sent after it in the same read,
+    such as its first message, which the socket carries first."""
     while True:
         data = await conduit.read()
         if data:
             socket.receive_data(data)
         else:
             socket.receive_eof()
-        for event in socket.events_received():
+        events = socket.events_received()
+        for at, event in enumerate(events):
             if isinstance(event, Response):
-                return event.status_code
+                return event.status_code, events[at + 1 :]
         if not data:
             raise Unserved("the workspace's server closed before it answered the socket")
 
 
 async def _carried(
-    socket: ClientProtocol, conduit: Conduit, incoming: Incoming, answer: Answer
+    socket: ClientProtocol,
+    conduit: Conduit,
+    incoming: Incoming,
+    answer: Answer,
+    early: list[Event],
 ) -> None:
-    """Messages each way, until a side closes: the other side is told."""
+    """Messages each way, until a side closes: the other side is told. The
+    server's `early` frames go to the viewer first."""
     up = asyncio.ensure_future(_up(socket, conduit, incoming))
-    down = asyncio.ensure_future(_down(socket, conduit, answer))
+    down = asyncio.ensure_future(_down(socket, conduit, answer, early))
     try:
         done, _ = await asyncio.wait((up, down), return_when=asyncio.FIRST_COMPLETED)
         if up in done and not down.done():
@@ -532,16 +539,16 @@ async def _up(socket: ClientProtocol, conduit: Conduit, incoming: Incoming) -> N
         await _flushed(socket, conduit)
 
 
-async def _down(socket: ClientProtocol, conduit: Conduit, answer: Answer) -> None:
+async def _down(
+    socket: ClientProtocol, conduit: Conduit, answer: Answer, events: list[Event]
+) -> None:
+    """The server's messages to the viewer: `events`, read already, then
+    each as it comes, until the server closes."""
     message: list[bytes] = []
     text = False
+    ended = False
     while True:
-        data = await conduit.read()
-        if data:
-            socket.receive_data(data)
-        else:
-            socket.receive_eof()
-        for event in socket.events_received():
+        for event in events:
             if not isinstance(event, Frame):
                 continue
             if event.opcode in (Opcode.TEXT, Opcode.BINARY):
@@ -556,12 +563,19 @@ async def _down(socket: ClientProtocol, conduit: Conduit, answer: Answer) -> Non
                 message = []
         # A ping's pong, and the close that answers the server's.
         await _flushed(socket, conduit)
-        if socket.state is State.CLOSED or socket.close_rcvd is not None or not data:
+        if socket.state is State.CLOSED or socket.close_rcvd is not None or ended:
             received = socket.close_rcvd
             code = 1000 if received is None or received.code in UNSENDABLE else received.code
             reason = "" if received is None else received.reason
             await answer.end(Closed(code=code, reason=_reason(reason)))
             return
+        data = await conduit.read()
+        if data:
+            socket.receive_data(data)
+        else:
+            socket.receive_eof()
+            ended = True
+        events = socket.events_received()
 
 
 def _reason(text: str) -> str:

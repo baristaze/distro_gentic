@@ -8,6 +8,7 @@ reaches the workspace. The host carries it over the calls it opens, and
 opens no listening socket for it."""
 
 import asyncio
+import re
 import socket
 from collections.abc import AsyncIterator, Callable
 from datetime import timedelta
@@ -28,9 +29,11 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route, WebSocketRoute
 from starlette.types import Message
 from starlette.websockets import WebSocket, WebSocketDisconnect
+from websockets.utils import accept_key
 
 from acme.apps.host.agent import HostAgent
 from acme.apps.host.ceilings import Ceilings
+from acme.apps.host.ports import Conduit
 from acme.client.types.exec_relay import RelayAskView
 from acme.client.types.hosts import IsolationMode
 from acme.infra.agent_workspaces import IsolationMode as ProviderMode
@@ -334,6 +337,37 @@ class _Watched(httpx.AsyncByteStream):
         await self._inner.aclose()
 
 
+class OneWrite:
+    """A WebSocket server in the workspace that answers the handshake and
+    sends its first message in one write, as a dev server sends its state
+    the moment a socket opens. It reads nothing after the handshake."""
+
+    def __init__(self, first: bytes) -> None:
+        self.reader = asyncio.StreamReader()
+        self._first = first
+        self._request = b""
+
+    def write(self, data: bytes) -> None:
+        if self._request.endswith(b"\r\n\r\n"):
+            return
+        self._request += data
+        found = re.search(rb"(?i)sec-websocket-key: *(\S+)", self._request)
+        if not self._request.endswith(b"\r\n\r\n") or found is None:
+            return
+        accept = accept_key(found.group(1).decode()).encode()
+        self.reader.feed_data(
+            b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+            b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n"
+            b"\x81" + bytes([len(self._first)]) + self._first
+        )
+
+    async def drain(self) -> None:
+        return None
+
+    def close(self) -> None:
+        self.reader.feed_eof()
+
+
 class Listened:
     """Every listening socket opened while a case watches."""
 
@@ -543,6 +577,34 @@ async def test_the_query_reaches_the_workspace_byte_for_byte_but_the_handle(
             page = await viewer.get(f"{origin_of(mine)}/module.js?{query}")
             assert page.status_code == 200, page.text
             assert workspace.seen[-1]["query"] == query
+    listening.cancel()
+
+
+async def test_a_message_the_server_sends_with_its_handshake_reaches_the_viewer(
+    api: Stack,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The frames that come in the same read as the server's 101 are the
+    socket's first, never lost: a dev server's hot-reload state comes so."""
+    owner = api.owner
+    host, provider, pool_id = await a_host(api, tmp_path)
+    mine = await a_session(api, owner)
+    await held_on(api, host, provider, pool_id, owner, mine)
+    server = OneWrite(b'{"type":"connected"}')
+
+    async def dial(mode: ProviderMode, location: str, port: int) -> Conduit:
+        return Conduit(server.reader, server)
+
+    monkeypatch.setattr(host.ports, "_dial", dial)
+    listening = asyncio.ensure_future(host.listen())
+    handle = (await api.container.services.get_watch_service().open_port(owner, mine)).handle
+
+    socket_ = Viewer(api.app, mine, f"{PORT_HANDLE}={handle}")
+    opened = await socket_.open()
+    assert opened["type"] == "websocket.accept", opened
+    assert (await socket_.heard())["text"] == '{"type":"connected"}'
+    await socket_.close()
     listening.cancel()
 
 
