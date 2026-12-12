@@ -10,6 +10,7 @@ from uuid import UUID
 import pytest
 
 from acme.integrations.model_providers.types import Usage
+from acme.om.agent_projects.impl.policies import SessionAgentProjectsBoundImpl
 from acme.om.agent_steps.types.header import ParkReason
 from acme.om.agents.types.run import RunEnd
 from acme.om.attribution.types.principal import MAX_KIND
@@ -50,6 +51,7 @@ def gate_of(loop: Loop) -> CallGateSpendBudgetImpl:
         managers.agent_sessions,
         managers.spend_budgets,
         loop.clock,
+        agent_projects=SessionAgentProjectsBoundImpl(loop.storage.get_agent_project_storage()),
     )
 
 

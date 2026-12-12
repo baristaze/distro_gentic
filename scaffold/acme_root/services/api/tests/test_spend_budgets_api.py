@@ -24,6 +24,8 @@ from acme.om.spend_budgets.types.spend_hold import Billed, SpendHold, SpendHoldR
 from acme.om.windows.impl.gate import scopes_of
 from acme.services.api.container import AppContainer
 
+from contracts.agent_session_storage import make_agent_session
+
 Headers = dict[str, str]
 
 
@@ -55,7 +57,7 @@ async def asked(
     request = SpendHoldRequest(
         spender_id=ctx.user_id,
         scopes=scopes_of(
-            ctx.org_id, new_id(), new_id(), spender, agent_project_id=agent_project_id
+            ctx.org_id, make_agent_session(), spender, agent_project_id=agent_project_id
         ),
         exposure=Spend(cost_micros=1_000, tokens=tokens),
         own=None,

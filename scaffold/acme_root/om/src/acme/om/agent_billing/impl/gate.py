@@ -276,19 +276,21 @@ class MoneyGateImpl(MoneyGateInterface):
 class MoneyCallGateImpl(CallGateInterface):
     """The face the windows and the loop read, over the money gate. A model
     call's worst case is priced from the price table in force and held with
-    the row it was read from, on every scope the call serves: the agent project
-    `agent_projects` reads of its session among them. Its usage is billed from
-    that same row, after the next version is read and in another process
-    too. Every settled call counts its tokens and its spend under the
-    matrix version `version` reads of its session at the hold, and the unit plan
-    tier `tier` reads; a settle in another process counts them under
-    `none`. A billed model call leaves its usage record through `budgets`,
-    as the budgets' gate does (`windows.impl.gate.record_settled`). A
-    spending job is held on the same scopes at its rate until its
-    deadline (`budgets.rules.job_exposure`), with no row of the price
-    table, and billed at the cost its runner reported, else whole; a job
-    refused before any work began releases its hold. Its hold names that
-    deadline and lives to it, and no session's norm judges it."""
+    the row it was read from, on every scope the call serves
+    (`windows.impl.gate.scopes_of`): its session's agent kind in the tenant
+    and the agent project `agent_projects` reads of its session among them.
+    Its usage is billed from that same row, after the next version is read
+    and in another process too. Every settled call counts its tokens and its
+    spend under the matrix version `version` reads of its session at the
+    hold, and the unit plan tier `tier` reads; a settle in another process
+    counts them under `none`. A billed model call leaves its usage record
+    through `budgets`, as the budgets' gate does
+    (`windows.impl.gate.record_settled`). A spending job is held on the same
+    scopes at its rate until its deadline (`budgets.rules.job_exposure`),
+    with no row of the price table, and billed at the cost its runner
+    reported, else whole; a job refused before any work began releases its
+    hold. Its hold names that deadline and lives to it, and no session's
+    norm judges it."""
 
     def __init__(
         self,
@@ -332,13 +334,7 @@ class MoneyCallGateImpl(CallGateInterface):
         price = self._prices.price_at(priced.version, priced.provider, priced.model)
         request = SpendHoldRequest(
             spender_id=spender.id,
-            scopes=scopes_of(
-                ctx.org_id,
-                agent_session_id,
-                session.root_id,
-                spender,
-                agent_project_id=agent_project_id,
-            ),
+            scopes=scopes_of(ctx.org_id, session, spender, agent_project_id=agent_project_id),
             exposure=call_exposure(call_shape(call, fill), price),
             agent_session_id=agent_session_id,
             purpose=role,
@@ -415,13 +411,7 @@ class MoneyCallGateImpl(CallGateInterface):
         agent_project_id = await self._agent_projects.agent_project_of(ctx, agent_session_id)
         request = SpendHoldRequest(
             spender_id=spender.id,
-            scopes=scopes_of(
-                ctx.org_id,
-                agent_session_id,
-                session.root_id,
-                spender,
-                agent_project_id=agent_project_id,
-            ),
+            scopes=scopes_of(ctx.org_id, session, spender, agent_project_id=agent_project_id),
             exposure=job_exposure(rate_micros_per_hour, self._clock(), deadline),
             agent_session_id=agent_session_id,
             purpose=tool,

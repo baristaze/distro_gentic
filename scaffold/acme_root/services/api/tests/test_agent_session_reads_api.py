@@ -604,8 +604,7 @@ async def test_the_tenants_usage_is_each_budget_with_what_its_window_spent(
     now = utcnow()
     scopes = scopes_of(
         ctx.org_id,
-        new_id(),
-        new_id(),
+        make_agent_session(),
         Principal(kind=PrincipalKind.PERSON, id=ctx.user_id),
         agent_project_id=None,
     )
