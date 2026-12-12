@@ -170,7 +170,7 @@ every part, neither coalesced nor throttled.
 
 **Check.** review
 
-## WAT-08 A viewer reaches a workspace's port by a live handle, over the host's outward calls
+## WAT-08 A live handle reaches a workspace's port over the host's own calls
 
 **Principle.** An agent kind may declare one port its workspace serves.
 A member who may read the session reaches it from a browser by a
@@ -183,8 +183,9 @@ owner's ceilings let it serve a port. A live handle holds the instance
 past its grace under a ceiling; archiving or cancelling releases it at
 once. The workspace's egress is unchanged.
 
-**Source.** Watching and Steering, A Workspace's Port; Workspace Hosts;
-A Workspace Is a Cache; Egress.
+**Source.** Watching and Steering, A Workspace's Port; Placement and
+Workspace Hosts, Workspace Hosts; Workspaces and Isolation, A Workspace
+Is a Cache; Workspaces and Isolation, Egress.
 
 **Look for.** How a port's handle is minted and checked; where a
 session's port is served; what the gateway admits; how a host reaches a

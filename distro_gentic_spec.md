@@ -329,9 +329,9 @@ opens too ([A Workspace's Port](#a-workspaces-port)).
   isolation, its egress, the paths it lets a result read, whether it
   accepts people's commands, whether it serves its workspaces' ports
   ([A Workspace's Port](#a-workspaces-port)), and the MCP servers it
-  starts, each named whole ([Connectors](#connectors)). A refusal names the ceiling that
-  refused. A compromised control plane still cannot widen what a host
-  does.
+  starts, each named whole ([Connectors](#connectors)). A refusal
+  names the ceiling that refused. A compromised control plane still
+  cannot widen what a host does.
 - **What it holds.** No database credential, no model key, no history:
   its own credential, its local secret store (keyed by tenant first, as
   every secret is), and the files of its workspaces. The one credential
