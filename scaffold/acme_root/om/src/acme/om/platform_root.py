@@ -1256,7 +1256,8 @@ class RootHooksPlatformImpl(RootHooksInterface):
             executor = ExecutorAbsentImpl(
                 f"this process's workspace backend is {executor_options.isolation.value}, "
                 "which holds no instance apart from this machine, so no check runs here; "
-                "validation runs on the container or the vm backend"
+                "on the container backend a session validates in a new container, and on "
+                "the vm backend only a session inside its wall does, on a host of its pool"
             )
         if executor is None:
             hosts_storage = storage.get_hosts_storage()
