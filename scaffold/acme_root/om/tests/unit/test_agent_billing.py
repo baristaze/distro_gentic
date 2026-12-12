@@ -59,7 +59,7 @@ from acme.om.exceptions import GateParked, NotAuthorized, SpendBudgetRefused, Sp
 from acme.om.language_models.types.fill import MAIN, Eligibility
 from acme.om.spend_budgets.impl.pricing import LIST_PRICES
 from acme.om.spend_budgets.pricing import ModelPrice, PriceRow, PriceTable, Rates
-from acme.om.spend_budgets.rules import call_exposure, usage_spend
+from acme.om.spend_budgets.rules import agent_kind_scope, call_exposure, usage_spend
 from acme.om.spend_budgets.types.amount import Spend
 from acme.om.spend_budgets.types.spend_breach import Refusal
 from acme.om.spend_budgets.types.spend_budget import (
@@ -450,6 +450,70 @@ async def test_an_agent_projects_budget_refuses_a_job_its_tenants_has_room_for(
     if gate == "money":
         settlement = (await entries_of(money, held))["SpendSettlement"]
         assert isinstance(settlement, SpendSettlement) and settlement.spent.cost_micros == 0
+
+
+# A hold names every scope its session serves, once.
+
+
+@pytest.mark.parametrize("hold", ["call", "job"])
+async def test_a_hold_names_its_sessions_kind_and_agent_project_once_each(
+    hold: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A model call's hold and a spending job's, of a session in an agent
+    project, are charged to its session, its tree, its agent kind in the
+    tenant, the person who pays, its agent project, and the tenant: each
+    scope once, and no other (ADR 1049)."""
+    money = money_over(tmp_path)
+    await money.open(unit_plan="team")
+    loop, owner = money.loop, money.loop.owner
+    ours = await loop.start()
+    agent_project = await in_agent_project(
+        loop.storage.get_agent_project_storage(), owner.org_id, ours
+    )
+    session = await loop.managers.agent_sessions.get_agent_session(owner, ours)
+    asked: list[SpendHoldRequest] = []
+    authorize_priced = money.gate.authorize_priced
+
+    async def seen(
+        ctx: TenantContext,
+        request: SpendHoldRequest,
+        priced: PricedAt | None,
+        *,
+        credential: str | None = None,
+        deadline: datetime | None = None,
+    ) -> FundedHold | Refusal:
+        asked.append(request)
+        return await authorize_priced(
+            ctx, request, priced, credential=credential, deadline=deadline
+        )
+
+    monkeypatch.setattr(money.gate, "authorize_priced", seen)
+    if hold == "call":
+        fills = await loop.managers.language_models.resolve_fill_set(
+            owner, ours, ASSISTANT.roles, Eligibility()
+        )
+        fill = fills.fill_for(MAIN)
+        assert fill is not None
+        model_call = ModelCall(model=fill.model, messages=(), max_output_tokens=4_000)
+        await money.calls.authorize(
+            owner, ours, spender(owner), MAIN, fill, model_call, credential="platform"
+        )
+    else:
+        deadline = loop.clock() + timedelta(hours=2)
+        await money.calls.authorize_job(owner, ours, spender(owner), "compute", 1_000, deadline)
+
+    (request,) = asked
+    expected = (
+        SpendBudgetScope(kind=SpendBudgetScopeKind.AGENT_SESSION, key=str(ours)),
+        SpendBudgetScope(kind=SpendBudgetScopeKind.TREE, key=str(session.root_id)),
+        agent_kind_scope(owner.org_id, session.kind),
+        SpendBudgetScope(kind=SpendBudgetScopeKind.PERSON, key=str(owner.user_id)),
+        SpendBudgetScope(kind=SpendBudgetScopeKind.AGENT_PROJECT, key=str(agent_project)),
+        SpendBudgetScope(kind=SpendBudgetScopeKind.TENANT, key=str(owner.org_id)),
+    )
+    assert sorted((s.kind, s.key) for s in request.scopes) == sorted(
+        (s.kind, s.key) for s in expected
+    )
 
 
 async def test_a_spending_job_is_held_settled_and_charged_in_the_one_ledger(

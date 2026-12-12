@@ -221,6 +221,7 @@
         "enum": [
           "agent_session",
           "tree",
+          "agent_kind",
           "person",
           "agent_project",
           "team",

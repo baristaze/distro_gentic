@@ -345,8 +345,8 @@ the first one's answer.
   created, so a tightening reaches it and a loosening never does. A
   policy names its org, one each, and a snapshot its session.
 - Every model call passes the gate first, charged to the scopes it
-  serves: its session, its tree, the person who pays, a project, a team,
-  or the org. A budget, its holds, and their settlements name their org.
+  serves: its session, its tree, its agent kind in the org, the person
+  who pays, a project, a team, or the org. A budget, its holds, and their settlements name their org.
 - A tool policy names its org, one each, and a person's decision on a
   call lands in the session's history like any other step.
 - A loop is a run of a session's steps and has no record of its own; it

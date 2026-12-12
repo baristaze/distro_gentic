@@ -8,6 +8,7 @@ from acme.integrations.model_providers.calls import ModelCall
 from acme.integrations.model_providers.types import Usage
 from acme.om.agent_projects.policies import SessionAgentProjectsInterface
 from acme.om.agent_sessions import AgentSessionsManagerInterface
+from acme.om.agent_sessions.types.agent_session import AgentSession
 from acme.om.attribution.types.principal import Principal
 from acme.om.base import OmBase, new_id, utcnow
 from acme.om.context import TenantContext
@@ -15,7 +16,12 @@ from acme.om.exceptions import SpendBudgetRefused, Unavailable
 from acme.om.language_models.types.fill import Fill, ModelRole
 from acme.om.spend_budgets import SpendBudgetGateInterface, SpendBudgetsManagerInterface
 from acme.om.spend_budgets.pricing import ModelPrice, PricingInterface
-from acme.om.spend_budgets.rules import call_exposure, job_exposure, usage_spend
+from acme.om.spend_budgets.rules import (
+    agent_kind_scope,
+    call_exposure,
+    job_exposure,
+    usage_spend,
+)
 from acme.om.spend_budgets.types.amount import Spend
 from acme.om.spend_budgets.types.spend_breach import Refusal
 from acme.om.spend_budgets.types.spend_budget import SpendBudgetScope, SpendBudgetScopeKind
@@ -166,8 +172,9 @@ class CallGateSpendBudgetImpl(CallGateInterface):
     """The budgets' gate behind the narrow face the windows and the loop
     read. A model call's worst case is priced from the one source of prices
     (`windows.rules.call_shape`, `spend_budgets.rules.call_exposure`) and held on
-    every scope the call serves: its session, its tree, the person who pays,
-    the agent project `agent_projects` reads of its session, and the tenant. A refusal
+    every scope the call serves (`scopes_of`): its session, its tree, its
+    session's agent kind in the tenant, the person who pays, the agent
+    project `agent_projects` reads of its session, and the tenant. A refusal
     raises `SpendBudgetRefused`, listing every breach, with nothing held. A
     settlement prices the usage the provider reported at the same list
     price; a call the provider never processed releases its hold. Every
@@ -223,13 +230,7 @@ class CallGateSpendBudgetImpl(CallGateInterface):
         price = self._pricing.price_of(fill.provider.value, fill.model)
         request = SpendHoldRequest(
             spender_id=spender.id,
-            scopes=scopes_of(
-                ctx.org_id,
-                agent_session_id,
-                session.root_id,
-                spender,
-                agent_project_id=agent_project_id,
-            ),
+            scopes=scopes_of(ctx.org_id, session, spender, agent_project_id=agent_project_id),
             exposure=call_exposure(call_shape(call, fill), price),
             agent_session_id=agent_session_id,
             purpose=role,
@@ -301,13 +302,7 @@ class CallGateSpendBudgetImpl(CallGateInterface):
         agent_project_id = await self._agent_projects.agent_project_of(ctx, agent_session_id)
         request = SpendHoldRequest(
             spender_id=spender.id,
-            scopes=scopes_of(
-                ctx.org_id,
-                agent_session_id,
-                session.root_id,
-                spender,
-                agent_project_id=agent_project_id,
-            ),
+            scopes=scopes_of(ctx.org_id, session, spender, agent_project_id=agent_project_id),
             exposure=job_exposure(rate_micros_per_hour, self._clock(), deadline),
             agent_session_id=agent_session_id,
             purpose=tool,
@@ -417,24 +412,25 @@ async def record_settled(
 
 def scopes_of(
     org_id: UUID,
-    agent_session_id: UUID,
-    tree_id: UUID,
+    session: AgentSession,
     spender: Principal,
     *,
     agent_project_id: UUID | None,
 ) -> tuple[SpendBudgetScope, ...]:
-    """The scopes a model call of a session is charged to: the session, the
-    tree it draws on, the person who pays, the agent project the session belongs
-    to, by its id, and the tenant. A session of no agent project is charged to no
-    agent project. A team's scope is the platform's to add."""
+    """The scopes a model call or a spending job of a session is charged to:
+    the session, the tree it draws on, its agent kind in the tenant, the
+    person who pays, the agent project the session belongs to, by its id,
+    and the tenant. A session of no agent project is charged to no agent
+    project. A team's scope is the platform's to add."""
     agent_project = (
         ()
         if agent_project_id is None
         else (SpendBudgetScope(kind=SpendBudgetScopeKind.AGENT_PROJECT, key=str(agent_project_id)),)
     )
     return (
-        SpendBudgetScope(kind=SpendBudgetScopeKind.AGENT_SESSION, key=str(agent_session_id)),
-        SpendBudgetScope(kind=SpendBudgetScopeKind.TREE, key=str(tree_id)),
+        SpendBudgetScope(kind=SpendBudgetScopeKind.AGENT_SESSION, key=str(session.id)),
+        SpendBudgetScope(kind=SpendBudgetScopeKind.TREE, key=str(session.root_id)),
+        agent_kind_scope(org_id, session.kind),
         SpendBudgetScope(kind=SpendBudgetScopeKind.PERSON, key=str(spender.id)),
         *agent_project,
         SpendBudgetScope(kind=SpendBudgetScopeKind.TENANT, key=str(org_id)),

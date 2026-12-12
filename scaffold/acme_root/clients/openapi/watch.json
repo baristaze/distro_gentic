@@ -1225,7 +1225,7 @@
         ]
       },
       "post": {
-        "description": "The workspace's answer, in frames, as the host reads them from the\nport: sent on to the viewer as each lands, every keepalive dropped.",
+        "description": "The workspace's answer, in frames, as the host reads them from the\nport: sent on to the viewer as each lands, every keepalive dropped. An\nanswer that stops before its last frame, its call broken or cut short,\ncloses the viewer's side at once, never at its handle's lapse.",
         "operationId": "answer_relay",
         "parameters": [
           {
