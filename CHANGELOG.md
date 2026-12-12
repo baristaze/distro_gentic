@@ -5,30 +5,38 @@ included, stay on its GitHub release. Releases are tagged
 `vMAJOR.MINOR.PATCH`; see `CONTRIBUTING.md` for what bumps which
 number.
 
-## 0.38.1 (2026-12-12)
+## 0.39.0 (2026-12-12)
 
-The platform's base moves to the engine's v0.31.1, which carries the
-guideline's v0.67.1: a copy's own gate passes where it used to fail on
-a valid copy, one that has filled its deployment's names and one
-checked in a tree with no git history. Patch: tests only.
+A viewer reaches the one port a session's kind declares, live, over its
+host's outward calls; and a product's tool reaches its own namespaces'
+managers, which each process builds once. Minor: the spec gains A
+Workspace's Port with lens WAT-08, and a product's namespaces are read
+from one build in each process.
 
-To move, a product takes the scaffold's tests in place of any it
-changed to pass with its own names.
+To move, a product runs the release's migration, sets `ACME_PORT_ORIGIN`
+on the API where a kind declares a port, and redeploys its hosts before
+a kind of its declares one: only a host that advertises `ports` is asked
+to serve one. A tool that reached a namespace's managers some other way
+reads them from `managers().products.of(<NAMESPACE>)`.
 
-### Fixed
+### Added
 
-- From the base, a copy that fills its deployment's names keeps its
-  gate green. The site's tests expect the links the copy's own
-  `deployment/cloud/environments.json` names; the create script's
-  placeholder tests run on a tree of their own holding the shipped
-  placeholders, so a real run on placeholders still refuses and names
-  each; the WorkOS desired-state test derives each application's
-  addresses from the hosts `environments.json` names (#262).
-- From the base, the migration-inputs test passes in a tree with no git
-  history: it lists the migration files from git where the tree has
-  history, and from the tree on disk where git cannot answer (#262).
+- A kind declares one port (`ProductKinds.ports`). A reader mints a
+  ten-minute handle signed for that port alone, served at the session's
+  own origin; the gateway refuses a bad handle before a host sees it.
+  The host fetches and answers over its own calls, kept alive, never
+  listens, and dials that one port. A live handle holds the session's
+  instance past its grace, an hour at most. ADR 2080, lens WAT-08, and
+  migration `202612121200` (#264).
+- `PlatformManagers.products`: each process's root builds the managers
+  of every namespace the product declares, once, over the same storage,
+  and a product's tool, action, or resource kind reaches them through
+  `managers().products.of(<NAMESPACE>)`, which refuses a namespace the
+  product does not declare (#265).
 
 ### Changed
 
-- The spec cites the guideline at v0.67.1, and the lens index the
-  engine at v0.31.1 (#262).
+- The API's product services and the maintenance worker's purges read
+  the root's one build of a product's namespaces' managers;
+  `ProductNamespace.swept` and `ProductApi.services` take it. ADR 2064
+  states it (#265).
