@@ -7,13 +7,17 @@ makes, never on the cloud's, and a process that reaches no pool refuses it
 before anything is made. A session pinned to its agent project's workspace base has
 its checks run on a new instance of that base, with no egress. A validation
 session of a session's work runs on that session's pin, its base and its
-side of the wall."""
+side of the wall. In `local`, the root wires this executor on a workspace
+backend that holds an instance apart from the machine, so a session inside
+its wall still runs on a host of its pool; on any other backend, it wires
+the loud null, which names the backend, and nothing runs here."""
 
+import asyncio
 import io
 import json
 import tarfile
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -30,24 +34,41 @@ from acme.infra.agent_workspaces import (
 )
 from acme.infra.agent_workspaces.twin import AgentWorkspaceTwinImpl
 from acme.infra.exceptions import InfraNotFound
+from acme.infra.impl.configured import InfraConfiguredImpl
 from acme.infra.impl.local import InfraLocalImpl
+from acme.infra.impl.settings import InfraSettings
+from acme.infra.root import InfraInterface
 from acme.infra.transports import CommandResult, CommandSpec, TransportInterface
 from acme.infra.transports.twin import TransportTwinImpl, TwinHandler, TwinReply
 from acme.om.agent_workspaces.impl import executor as executor_module
 from acme.om.agent_workspaces.impl.executor import ExecutorAgentWorkspacesImpl, ExecutorOptions, Pin
 from acme.om.agent_workspaces.placed import PlacedInstancesInterface
+from acme.om.agent_workspaces.types.workspace import AgentSessionWorkspace
 from acme.om.base import new_id, utcnow
-from acme.om.context import Role, TenantContext
+from acme.om.context import AppContext, AppType, RequestContext, Role, TenantContext
 from acme.om.evidence.collector import collect, digest
+from acme.om.evidence.impl.ports import WorkProductMemoryImpl
+from acme.om.evidence.rules import policy_key
 from acme.om.evidence.types.contract import CheckDeclaration
+from acme.om.evidence.types.policy import ValidationPolicy
 from acme.om.evidence.types.provenance import Provenance
 from acme.om.evidence.types.rate import RateRule
 from acme.om.evidence.types.record import ExecutionRecord, RunOutcome, RunPurpose
-from acme.om.evidence.types.validation import ExecutionRequest, ExecutorReport
+from acme.om.evidence.types.validation import ExecutionRequest, ExecutorReport, WorkProduct
 from acme.om.exceptions import Unavailable
+from acme.om.hosts.types.host import Advertisement, Enrollment, HostIdentity, HostReport
+from acme.om.hosts.types.host import IsolationMode as HostMode
+from acme.om.hosts.types.pool import HostPool
+from acme.om.placement.types.work import WorkspaceOperation, WorkspacePayload
+from acme.om.platform_root import PlatformManagers, PlatformRootOptions, build_platform_managers
+from acme.om.storage.impl.memory import StorageMemoryImpl
 
+from contracts.agent_project_storage import in_agent_project
+from contracts.agent_session_storage import make_agent_session
+from contracts.checks_repository import UNIT, OnDisk, Repository
 from contracts.doubles import context
 from contracts.evidence import stream
+from contracts.evidence_storage import make_policy
 from contracts.factories import make_org
 
 HEAD = "c" * 40
@@ -703,3 +724,229 @@ async def test_a_validation_session_of_a_walled_sessions_work_runs_on_its_pool_o
     with pytest.raises(Unavailable, match=f"session {delivering} runs inside its tenant's wall"):
         await unreached.executor.run(ctx, of_work(delivering))
     assert unreached.provider.made == [] and unreached.trees == []
+
+
+# In `local`: the root wires the platform's executor on a workspace backend
+# that holds an instance apart from this machine, and the loud null on any
+# other.
+
+APP = AppContext(type=AppType.PORTAL, version="portal@test")
+PROBED = Advertisement(os="Linux 6.8", shell="/bin/bash", isolation_modes=(HostMode.CONTAINER,))
+"""A host of a pool that makes containers."""
+IN_A_CONTAINER = IsolationSpec(
+    mode=IsolationMode.CONTAINER, egress=EgressPolicy(mode=EgressMode.NONE)
+)
+
+
+def request() -> RequestContext:
+    return RequestContext(request_id=new_id(), app=APP)
+
+
+class Asked(AgentWorkspaceTwinImpl):
+    """The twin provider, keeping every spec it was asked to prepare, before
+    it refuses or makes anything."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[IsolationSpec] = []
+
+    async def prepare(
+        self,
+        org_id: UUID,
+        agent_workspace_id: UUID,
+        spec: IsolationSpec,
+        snapshot: bytes | None = None,
+        base: bytes | None = None,
+        *,
+        building: bool = False,
+    ) -> AgentWorkspace:
+        self.asked.append(spec)
+        return await super().prepare(
+            org_id, agent_workspace_id, spec, snapshot, base, building=building
+        )
+
+
+class ThisMachine(InfraLocalImpl):
+    """The local infra, keeping what this machine was asked to make and to
+    run: every instance its provider was asked for, and every command its
+    transport ran."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self.provider = Asked()
+        self.ran: list[tuple[str, ...]] = []
+        transport = super().get_transport()
+        assert isinstance(transport, TransportTwinImpl)
+        transport.handler = self._ran
+
+    def get_agent_workspaces(self) -> Asked:
+        return self.provider
+
+    async def _ran(self, command: CommandSpec, env: Mapping[str, str]) -> TwinReply:
+        self.ran.append(command.argv)
+        return TwinReply()
+
+
+class Local:
+    """A root in `local` over memory storage and `infra`, with the executor's
+    options a process on `backend` sets, and a session in an agent project
+    whose policy runs `unit`, which delivered a head of the repository on
+    this disk."""
+
+    def __init__(self, tmp_path: Path, infra: InfraInterface, backend: IsolationMode) -> None:
+        self.storage = StorageMemoryImpl()
+        self.repository = Repository(tmp_path)
+        self.work = WorkProductMemoryImpl()
+        self.managers: PlatformManagers = build_platform_managers(
+            self.storage,
+            infra,
+            platform_root_options=PlatformRootOptions(
+                work_product=self.work,
+                workspace_agent_projects=OnDisk(self.repository),
+                executor_options=ExecutorOptions(
+                    isolation=backend, setup_time=timedelta(seconds=1)
+                ),
+            ),
+        )
+
+    async def session(self) -> tuple[TenantContext, UUID]:
+        owner, _ = await self.managers.tenancy.bootstrap(
+            request(), "Ajax", "ajax", "ann@ajax.test", "Ann"
+        )
+        session = await self.managers.agent_sessions.create_agent_session(
+            owner, make_agent_session()
+        )
+        agent_project_id = await in_agent_project(
+            self.storage.get_agent_project_storage(), owner.org_id, session.id
+        )
+        policy = make_policy(policy_key(agent_project_id))
+        await self.managers.evidence.write_policy(
+            owner,
+            ValidationPolicy.model_validate(
+                {**dict(policy), "checks": (UNIT,), "protected": ("checks/**",)}
+            ),
+        )
+        head = self.repository.deliver({"src/cart.py": "TOTAL = 3\n"})
+        self.work.deliver(
+            owner.org_id,
+            session.id,
+            WorkProduct(
+                agent_project=policy.agent_project,
+                base=self.repository.base,
+                head=head,
+                dirty=False,
+                changed=("src/cart.py",),
+            ),
+        )
+        return owner, session.id
+
+    async def walled(
+        self, owner: TenantContext, agent_session_id: UUID
+    ) -> tuple[HostPool, HostIdentity]:
+        """The session placed in a pool of one host that makes containers,
+        and its workspace pinned to a container with no egress. Answers the
+        pool and its host, which reads the pool's work."""
+        now = utcnow()
+        pool = await self.managers.hosts.create_pool(
+            owner,
+            HostPool(
+                id=new_id(),
+                created_at=now,
+                updated_at=now,
+                created_by=owner.user_id,
+                updated_by=owner.user_id,
+                name="build",
+                region="eu-west",
+            ),
+        )
+        issued = await self.managers.hosts.issue_enrollment_token(owner, pool.id)
+        credential = await self.managers.hosts.enroll(
+            request(), issued.token, Enrollment(name="host-1", advertisement=PROBED, exec_version=2)
+        )
+        host = await self.managers.hosts.authenticate(request(), credential.credential)
+        await self.managers.hosts.heartbeat(
+            request(), host, HostReport(advertisement=PROBED, exec_version=2)
+        )
+        await self.managers.hosts.place_session(owner, agent_session_id, pool.id)
+        assert await self.storage.get_agent_workspace_storage().create_workspace(
+            owner.org_id,
+            AgentSessionWorkspace(
+                id=agent_session_id,
+                created_at=now,
+                updated_at=now,
+                created_by=owner.user_id,
+                updated_by=owner.user_id,
+                level=IsolationMode.CONTAINER,
+                egress=EgressMode.NONE,
+                egress_source="its kind's",
+                branch=f"sessions/{agent_session_id}",
+            ),
+        )
+        return pool, host
+
+
+async def test_in_local_a_walled_sessions_checks_go_to_a_host_of_its_pool_never_this_machine(
+    tmp_path: Path,
+) -> None:
+    machine = ThisMachine(tmp_path / "machine")
+    local = Local(tmp_path, machine, IsolationMode.CONTAINER)
+    owner, agent_session_id = await local.session()
+    pool, host = await local.walled(owner, agent_session_id)
+    evidence = local.managers.evidence
+
+    validating = asyncio.create_task(
+        evidence.validate(owner, agent_session_id, RunPurpose.VALIDATION)
+    )
+    # The host reads its pool's work until the run asks it, or the run ends.
+    claimed = None
+    while claimed is None and not validating.done():
+        claimed = await local.managers.hosts.claim(request(), host, 2)
+        await asyncio.sleep(0.005)
+    assert claimed is not None, "a host of the session's pool was asked for an instance"
+    asked = WorkspacePayload.model_validate(claimed[1].payload)
+    assert (asked.operation, asked.pool_id, asked.instance_of) == (
+        WorkspaceOperation.PREPARE,
+        pool.id,
+        agent_session_id,
+    ), "an instance of its own, made by a host of its pool for the session"
+    assert asked.agent_session_id != agent_session_id and asked.spec == IN_A_CONTAINER
+    with pytest.raises(Unavailable, match=f"no host of session {agent_session_id}'s pool"):
+        await validating
+    assert (machine.provider.asked, machine.ran) == ([], []), (
+        "nothing was made or run on this machine"
+    )
+
+
+@pytest.mark.parametrize("backend", ["host", "account", "none"])
+async def test_in_local_a_backend_that_holds_nothing_apart_refuses_validation_and_names_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend: str
+) -> None:
+    spawned: list[tuple[object, ...]] = []
+
+    async def spawn(*argv: object, **_: object) -> asyncio.subprocess.Process:
+        spawned.append(argv)
+        raise AssertionError("a process of this machine was started")
+
+    root = tmp_path / "workspaces"
+    infra = InfraConfiguredImpl(
+        InfraSettings.model_validate(
+            {
+                "environment": "local",
+                "buckets_backend": "local",
+                "buckets_root": tmp_path / "buckets",
+                "agent_workspaces_root": root,
+                "agent_workspace_backend": backend,
+            }
+        )
+    )
+    local = Local(tmp_path, infra, IsolationMode(backend))
+    owner, agent_session_id = await local.session()
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+
+    with pytest.raises(Unavailable, match=f"workspace backend is {backend},"):
+        await local.managers.evidence.validate(owner, agent_session_id, RunPurpose.VALIDATION)
+
+    assert spawned == [], "no check ran as a process of this machine"
+    assert not root.exists() or not any(root.iterdir()), "no workspace and no command's record"
+    runs = await local.managers.evidence.get_runs(owner, agent_session_id, None, 10)
+    assert runs.items == (), "nothing is recorded as validated"

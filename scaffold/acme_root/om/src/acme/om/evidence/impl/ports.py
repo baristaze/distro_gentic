@@ -15,13 +15,16 @@ from acme.om.exceptions import Unavailable
 
 class ExecutorAbsentImpl(ExecutorInterface):
     """Loud: no executor is wired, so nothing is validated, and nothing
-    pretends it was."""
+    pretends it was. Every refusal says `why` none is."""
+
+    def __init__(self, why: str = "this platform has no executor to validate on") -> None:
+        self._why = why
 
     async def offer(self, ctx: TenantContext) -> Offer:
-        raise Unavailable("this platform has no executor to validate on")
+        raise Unavailable(self._why)
 
     async def run(self, ctx: TenantContext, request: ExecutionRequest) -> ExecutorReport:
-        raise Unavailable("this platform has no executor to validate on")
+        raise Unavailable(self._why)
 
 
 class WorkProductAbsentImpl(WorkProductInterface):
