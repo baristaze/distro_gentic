@@ -209,7 +209,7 @@ async def steps_of(runner: RunnerContainer, owner: Any, agent_session_id: UUID) 
 def outputs(steps: list[AgentStep]) -> list[str]:
     """What each call answered, in order."""
     return [
-        step.as_tool_response().parts[0].text  # type: ignore[union-attr]
+        step.as_tool_response().parts[0].text  # ty: ignore[missing-union-attribute]
         for step in steps
         if step.type is AgentStepType.TOOL_RESPONSE
     ]

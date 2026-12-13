@@ -294,10 +294,10 @@ class Balancer(httpx.AsyncBaseTransport):
         if "/hosts/me/relays/" not in request.url.path:
             return await self._inner.handle_async_request(request)
         if request.method == "POST":
-            request.stream = _Watched(self, "answer", request.stream)  # type: ignore[arg-type]
+            request.stream = _Watched(self, "answer", request.stream)
         response = await self._inner.handle_async_request(request)
         if request.method == "GET":
-            response.stream = _Watched(self, "fetch", response.stream)  # type: ignore[arg-type]
+            response.stream = _Watched(self, "fetch", response.stream)
         return response
 
     async def watched(self, call: str, chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:

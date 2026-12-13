@@ -361,7 +361,7 @@ async def test_a_trial_that_wrote_no_results_or_ran_past_its_time_is_an_errored_
     harness = Executor(tmp_path)
     ctx = context(Role.OWNER, make_org())
     request = a_request(trials=3)
-    answer = harness._answer  # pyright: ignore[reportPrivateUsage]
+    answer = harness._answer
     trials: list[CommandSpec] = []
 
     async def crashes_then_hangs_then_passes(
@@ -529,7 +529,7 @@ async def test_a_pinned_session_is_refused_where_no_pool_is_reached(
 def needs_its_workspace_base(harness: Executor) -> TwinHandler:
     """A check that imports what the workspace base's setup installed: it
     crashes on an instance that started from no base."""
-    answer = harness._answer  # pyright: ignore[reportPrivateUsage]
+    answer = harness._answer
 
     async def handler(command: CommandSpec, env: Mapping[str, str]) -> TwinReply:
         workspace = harness.provider.made[-1]

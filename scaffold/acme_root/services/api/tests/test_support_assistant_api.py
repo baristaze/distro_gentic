@@ -78,7 +78,7 @@ def events_of(response: httpx.Response) -> list[Event]:
 def work_for(container: AppContainer, agent_session_id: str) -> list[str]:
     work = container.storage.get_work_storage()
     assert isinstance(work, WorkStorageMemoryImpl)
-    items = [item for _, item in work._items.values()]  # pyright: ignore[reportPrivateUsage]
+    items = [item for _, item in work._items.values()]
     return [str(i.kind) for i in items if str(i.target_id) == agent_session_id]
 
 

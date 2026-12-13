@@ -7,7 +7,7 @@ import asyncio
 import json
 import re
 import subprocess
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -66,7 +66,7 @@ class Streamed(httpx.AsyncBaseTransport):
         self._app = app
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        body = aiter(request.stream)  # type: ignore[arg-type]
+        body = aiter(request.stream)  # ty: ignore[invalid-argument-type]
         scope = {
             "type": "http",
             "asgi": {"version": "3.0"},
@@ -102,16 +102,16 @@ class Streamed(httpx.AsyncBaseTransport):
 
         async def send(message: dict[str, object]) -> None:
             if message["type"] == "http.response.start":
-                started.set_result((message["status"], message.get("headers", [])))  # type: ignore[arg-type]
+                started.set_result((message["status"], message.get("headers", [])))  # ty: ignore[invalid-argument-type]
             elif message["type"] == "http.response.body":
                 if message.get("body"):
-                    await chunks.put(message["body"])  # type: ignore[arg-type]
+                    await chunks.put(message["body"])  # ty: ignore[invalid-argument-type]
                 if not message.get("more_body"):
                     await chunks.put(None)
 
         async def serve() -> None:
             try:
-                await self._app(scope, receive, send)  # type: ignore[arg-type]
+                await self._app(scope, receive, send)  # ty: ignore[invalid-argument-type]
             except Exception as error:
                 if not started.done():
                     started.set_exception(error)
@@ -270,7 +270,7 @@ async def stack(
     environment: str = "test",
     ports: PlatformPorts | None = None,
     **settings: Any,
-) -> AsyncIterator[Stack]:
+) -> AsyncGenerator[Stack]:
     """Over the memory storage, or over `storage`, where a tenant of its own
     is bootstrapped under a fresh slug, and over the local infra or `infra`,
     running `agent_kinds` and `tools`, or the product's `ports`, as a stack

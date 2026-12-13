@@ -241,5 +241,5 @@ async def test_the_root_keeps_the_protected_ceiling_whatever_options_it_is_given
         tools: object = managers.tools
         while hasattr(tools, "_inner"):
             tools = getattr(tools, "_inner")  # noqa: B009 (each layer's own field)
-        ceilings = tools._options.ceilings  # pyright: ignore[reportAttributeAccessIssue]
+        ceilings = tools._options.ceilings  # ty: ignore[missing-union-attribute]
         assert PROTECTED_CEILING in ceilings.rules

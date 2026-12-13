@@ -32,7 +32,7 @@ async def test_a_declared_namespaces_purge_runs_before_the_purge_it_names(
     assert isinstance(parcels, Parcels)
     assert parcels is container.managers.products.of(NAMESPACE), "the root's, as a tool's"
     loop = build_loop(container)
-    order = list(loop._purges)  # pyright: ignore[reportPrivateUsage]
+    order = list(loop._purges)
     assert order.index(PARCELS) == order.index("change_events") - 1, (
         "just before the change events' purge"
     )
@@ -53,7 +53,7 @@ async def test_a_declared_namespaces_purge_runs_before_the_purge_it_names(
     when = utcnow() - timedelta(days=40)
     await tenancy.write_org(org.id, stored.model_copy(update={"deleted_at": when}))
 
-    await loop._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await loop._sweep_once()
 
     ((purged, events_left),) = [found for found in parcels.found if found[0] == org.id]
     assert purged == org.id and events_left > 0, "it ran while the tenant's events stood"

@@ -14,7 +14,7 @@ import shutil
 import stat
 import subprocess
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -246,7 +246,7 @@ class _Cloud:
 
     def client(self, service: str, **_: Any) -> Any:
         @asynccontextmanager
-        async def opened() -> AsyncIterator[Ec2Wire]:
+        async def opened() -> AsyncGenerator[Ec2Wire]:
             yield self._ec2
 
         return opened()
@@ -261,7 +261,7 @@ async def test_a_new_ec2_vm_reads_its_seed_whole_from_its_first_boot_data(
 ) -> None:
     ec2 = Ec2Wire()
     vms = VmsEc2Impl(
-        _Cloud(ec2),  # type: ignore[arg-type]
+        _Cloud(ec2),  # ty: ignore[invalid-argument-type]
         region="eu-west-1",
         timeout=timedelta(seconds=10),
         boot=timedelta(seconds=30),
@@ -340,14 +340,14 @@ async def test_a_vms_host_asks_again_while_its_vm_is_warm(tmp_path: Path) -> Non
         jitter=lambda: next(draws),
     )
     client = Client(unbound=3)
-    issued = await routes.enroll(client, "hmk_the-key", "vm")  # type: ignore[arg-type]
+    issued = await routes.enroll(client, "hmk_the-key", "vm")  # ty: ignore[invalid-argument-type]
     assert issued.claimant_id == UUID(int=4)
     assert client.asked == ["hmk_the-key"] * 4
     assert waits == [1.0, 1.5, 1.5], "a wait that grows to its most"
     # Another VM, warm at the same moment, draws its own jitter: half of
     # each wait.
     client = Client(unbound=3)
-    await routes.enroll(client, "hmk_the-key", "vm")  # type: ignore[arg-type]
+    await routes.enroll(client, "hmk_the-key", "vm")  # ty: ignore[invalid-argument-type]
     assert waits[3:] == [0.5, 0.75, 0.75]
 
 
@@ -358,7 +358,7 @@ async def test_a_vms_host_gives_up_on_any_other_refusal() -> None:
 
     routes = RoutesHostImpl(lambda: AdvertisementBody(os="Linux"))
     with pytest.raises(ApiError):
-        await routes.enroll(Refusing(0), "hmk_spent", "vm")  # type: ignore[arg-type]
+        await routes.enroll(Refusing(0), "hmk_spent", "vm")  # ty: ignore[invalid-argument-type]
 
 
 async def test_a_vms_workspace_is_a_folder_at_the_vms_level_kept_by_the_platform(

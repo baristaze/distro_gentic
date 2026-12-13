@@ -7,6 +7,7 @@ import hashlib
 import json
 from collections.abc import Callable, Iterable
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import TypeAdapter, ValidationError
@@ -51,7 +52,7 @@ class Collector:
         ids: Callable[[], UUID] = new_id,
     ) -> None:
         self._prepared = prepared
-        self._base = {
+        self._base: dict[str, Any] = {
             "executor": executor,
             "agent_session_id": agent_session_id,
             "agent_project": agent_project,

@@ -200,7 +200,7 @@ async def test_a_hand_off_to_a_kind_it_does_not_name_or_into_another_org_is_refu
 
 
 def test_a_kind_that_reads_and_hands_off_classes_as_reading_for_every_other_tool() -> None:
-    catalog = (*shipped_catalog(), *PRODUCT.handoff_tools(unbound))  # pyright: ignore[reportArgumentType]
+    catalog = (*shipped_catalog(), *PRODUCT.handoff_tools(unbound))  # ty: ignore[invalid-argument-type]
     classes = {tool.spec.name: tool.spec.authorization_class for tool in catalog}
     triage = next(kind for kind in PRODUCT.agent_kinds if kind.name == TRIAGE)
 

@@ -457,7 +457,8 @@ async def test_a_snapshot_that_cannot_fold_holds_back_no_other_tenant(
     assert behind.policy_version == 0, "it stays behind for the next pass"
     failed = [r for r in caplog.records if "its fold failed" in r.getMessage()]
     assert [str(stuck.id) in r.getMessage() for r in failed] == [True]
-    assert failed[0].exc_info is not None and failed[0].exc_info[0] is OverflowError
+    exc_info = failed[0].exc_info
+    assert isinstance(exc_info, tuple) and exc_info[0] is OverflowError
 
 
 async def test_a_batch_of_snapshots_that_cannot_fold_waits_and_still_expires_on_time(
@@ -661,7 +662,7 @@ async def test_a_session_parked_on_a_person_past_its_shapes_life_is_cancelled_th
     assert waiting.shape_expired_at is None and waiting.next_attempt_at is not None
     history = (await steps.get_agent_steps(owner, session.id, 0, 50)).items
     cancels = [s for s in history if isinstance(s.header, ControlHeader)]
-    assert [(s.header.command, s.actor) for s in cancels] == [  # type: ignore[union-attr]
+    assert [(s.header.command, s.actor) for s in cancels] == [  # ty: ignore[missing-union-attribute]
         (ControlCommand.CANCEL, Actor.ENGINE)
     ]
     assert (

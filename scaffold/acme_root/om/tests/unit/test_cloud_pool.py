@@ -800,7 +800,7 @@ async def test_a_sweep_mid_restart_and_after_a_failed_one_keeps_the_vm_and_its_d
     work.write_text("unpushed work")
     await pool.vms.stop(row.name)  # the cloud stopped it; hours pass
     pool.now = pool.now + timedelta(hours=2)
-    seeds = pool.manager._seeds  # pyright: ignore[reportPrivateUsage]
+    seeds = pool.manager._seeds
     real = seeds.launch_seeded
     swept: list[int] = []
 
@@ -808,7 +808,7 @@ async def test_a_sweep_mid_restart_and_after_a_failed_one_keeps_the_vm_and_its_d
         swept.append(await pool.manager.sweep(stage()))
         raise RuntimeError("a start that fails")
 
-    seeds.launch_seeded = fails_after_a_sweep  # type: ignore[method-assign]
+    seeds.launch_seeded = fails_after_a_sweep
     with pytest.raises(RuntimeError):
         await pool.prepare(ctx, agent_session_id, KEPT)
     pool.now = pool.now + timedelta(hours=1)
@@ -820,7 +820,7 @@ async def test_a_sweep_mid_restart_and_after_a_failed_one_keeps_the_vm_and_its_d
         swept.append(await pool.manager.sweep(stage()))
         await real(*args, **kwargs)
 
-    seeds.launch_seeded = starts_after_a_sweep  # type: ignore[method-assign]
+    seeds.launch_seeded = starts_after_a_sweep
     await pool.prepare(ctx, agent_session_id, KEPT)
     assert swept == [0, 0, 0]
     (again,) = await pool.rows()
@@ -872,13 +872,13 @@ async def test_a_warm_vm_claimed_after_standing_long_waits_for_its_host_from_the
     (warm,) = await pool.rows()
     pool.now = pool.now + timedelta(minutes=30)  # it stood warm half an hour
     swept: list[int] = []
-    real = pool.manager._enrolled  # pyright: ignore[reportPrivateUsage]
+    real = pool.manager._enrolled
 
     async def swept_before_the_host(agent_session_id: UUID, vm: PoolVm) -> PoolVm:
         swept.append(await pool.manager.sweep(stage()))
         return await real(agent_session_id, vm)
 
-    pool.manager._enrolled = swept_before_the_host  # type: ignore[method-assign]
+    pool.manager._enrolled = swept_before_the_host
     agent_session_id = new_id()
     await pool.prepare(ctx, agent_session_id)
     await pool.manager.close()
@@ -1045,7 +1045,7 @@ async def test_a_warm_vm_a_session_claims_while_the_sweep_reads_it_is_never_dest
         key_digest=hash_token(key),
     )
     await pool.storage.create_vm(late)
-    seeds = pool.manager._seeds  # pyright: ignore[reportPrivateUsage]
+    seeds = pool.manager._seeds
     await seeds.launch_seeded(
         late.name, VmSpec(image="twin", egress_open=True), IMAGE, seed(pool.options.api_url, key)
     )
@@ -1064,10 +1064,10 @@ async def test_a_warm_vm_a_session_claims_while_the_sweep_reads_it_is_never_dest
             await pool.prepare(ctx, agent_session_id)
         return page
 
-    pool.storage.read_vms = claimed_after_the_read  # type: ignore[method-assign]
+    pool.storage.read_vms = claimed_after_the_read
     await pool.manager.sweep(stage())
     await pool.manager.close()
-    pool.storage.read_vms = real  # type: ignore[method-assign]
+    pool.storage.read_vms = real
     held = await pool.storage.read_of_session(ctx.org_id, agent_session_id)
     assert held is not None and held.id == late.id, "the session claimed the warm VM"
     assert await pool.vms.state(late.name) is VmState.RUNNING, "and keeps it"

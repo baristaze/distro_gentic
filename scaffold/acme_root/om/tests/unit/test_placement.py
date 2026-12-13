@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Mapping
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -160,7 +161,7 @@ def release_on(host: UUID) -> dict[str, object]:
 def items_of(storage: StorageMemoryImpl) -> list[WorkItem]:
     work = storage.get_work_storage()
     assert isinstance(work, WorkStorageMemoryImpl)
-    return [item for _, item in work._items.values()]  # pyright: ignore[reportPrivateUsage]
+    return [item for _, item in work._items.values()]
 
 
 # Each kind goes to the lane where its environment is.
@@ -559,14 +560,19 @@ async def test_a_share_is_refused_to_a_reader_an_unknown_org_and_bad_terms(
     managers: PlatformManagers,
 ) -> None:
     owner = await an_owner(managers)
-    terms = {"plan_tier": "pro", "own_lane": False, "concurrency": 2}
+    terms: dict[str, Any] = {"plan_tier": "pro", "own_lane": False, "concurrency": 2}
     with pytest.raises(NotAuthorized):
         await managers.placement_operator.set_share(
             operator(OperatorRole.READ), owner.org_id, **terms
         )
     with pytest.raises(NotFound):
         await managers.placement_operator.set_share(operator(), new_id(), **terms)
-    for bad in ({"plan_tier": "Pro:x"}, {"concurrency": 0}, {"concurrency": 10_001}):
+    bads: tuple[dict[str, Any], ...] = (
+        {"plan_tier": "Pro:x"},
+        {"concurrency": 0},
+        {"concurrency": 10_001},
+    )
+    for bad in bads:
         with pytest.raises(ValidationFailed):
             await managers.placement_operator.set_share(
                 operator(), owner.org_id, **{**terms, **bad}
@@ -583,7 +589,7 @@ async def test_a_tenant_past_its_retention_loses_its_share_and_a_living_one_keep
     await managers.placement_operator.set_share(
         operator(), owner.org_id, plan_tier="pro", own_lane=False, concurrency=2
     )
-    members = Members()  # pyright: ignore[reportAbstractUsage] (a partial double)
+    members = Members()  # ty: ignore[abstract-class-instantiation] (a partial double)
     shares = storage.get_placement_storage()
     placement = PlacementManagerImpl(
         shares,

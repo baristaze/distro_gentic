@@ -76,11 +76,11 @@ def test_the_runners_container_builds_the_evidence_gate(tmp_path: Path) -> None:
         # Each session is made with its kind manual, by the engine's agents.
         kind_manual = container.managers.agents
         assert isinstance(kind_manual, AgentsManagerKindManualImpl)
-        agents = kind_manual._inner  # pyright: ignore[reportPrivateUsage]
+        agents = kind_manual._inner
         assert isinstance(agents, AgentsManagerImpl)
-        gate = agents._gate  # pyright: ignore[reportPrivateUsage]
+        gate = agents._gate
         assert isinstance(gate, ResultGateEvidenceImpl)
-        assert isinstance(gate._work_product, reads)  # pyright: ignore[reportPrivateUsage]
+        assert isinstance(gate._work_product, reads)
 
 
 def test_the_runners_executor_records_the_image_its_workspaces_run(tmp_path: Path) -> None:
@@ -88,9 +88,9 @@ def test_the_runners_executor_records_the_image_its_workspaces_run(tmp_path: Pat
 
     evidence = container.managers.evidence
     assert isinstance(evidence, EvidenceManagerImpl)
-    executor = evidence._executors.platform  # pyright: ignore[reportPrivateUsage]
+    executor = evidence._executors.platform
     assert isinstance(executor, ExecutorAgentWorkspacesImpl)
-    assert executor._options.image == "registry.example/checks:2"  # pyright: ignore[reportPrivateUsage]
+    assert executor._options.image == "registry.example/checks:2"
 
 
 async def test_the_runners_executor_reads_the_base_a_session_of_the_cloud_pinned(
@@ -100,9 +100,9 @@ async def test_the_runners_executor_reads_the_base_a_session_of_the_cloud_pinned
     container = runner(tmp_path, storage=storage)
     evidence = container.managers.evidence
     assert isinstance(evidence, EvidenceManagerImpl)
-    executor = evidence._executors.platform  # pyright: ignore[reportPrivateUsage]
+    executor = evidence._executors.platform
     assert isinstance(executor, ExecutorAgentWorkspacesImpl)
-    assert executor._bases is not None, "a base with setup is read, never refused"  # pyright: ignore[reportPrivateUsage]
+    assert executor._bases is not None, "a base with setup is read, never refused"
     ctx = context(Role.OWNER, make_org())
     now = utcnow()
     pinned = AgentSessionWorkspace(
@@ -120,6 +120,6 @@ async def test_the_runners_executor_reads_the_base_a_session_of_the_cloud_pinned
     )
     await storage.get_agent_workspace_storage().create_workspace(ctx.org_id, pinned)
 
-    read = executor._pinned  # pyright: ignore[reportPrivateUsage]
+    read = executor._pinned
     assert await read(ctx, pinned.id) == Pin(pinned.spec(), walled=False)
     assert await read(ctx, new_id()) is None, "a session that pinned none runs as before"

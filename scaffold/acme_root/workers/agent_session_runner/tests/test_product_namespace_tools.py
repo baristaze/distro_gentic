@@ -101,7 +101,7 @@ async def test_a_products_tool_keeps_and_reads_the_rows_of_its_sessions_tenant_a
         calls(KeepParcelImpl.SPEC.name, parcel="box", look_for="drum"),
         answers("Kept."),
     ):
-        twin.add(reply)  # pyright: ignore[reportAttributeAccessIssue]
+        twin.add(reply)  # ty: ignore[missing-attribute]
     session = await managers.agents.start_agent_session(
         ann, Start(id=new_id(), kind=CLERK.name, title="the parcels")
     )

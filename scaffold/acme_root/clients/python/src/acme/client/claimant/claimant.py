@@ -30,7 +30,7 @@ import asyncio
 import contextlib
 import logging
 import random
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
@@ -177,7 +177,7 @@ class Claimant:
         self.woken.clear()
 
     @contextlib.asynccontextmanager
-    async def listening(self) -> AsyncIterator[None]:
+    async def listening(self) -> AsyncGenerator[None]:
         """Holds the control stream open beside what runs inside it, and
         opens it again whenever it ends, with the credential held then
         (`listen`). Once the platform ended one, it pauses as `REOPEN` says;
@@ -226,7 +226,7 @@ class Claimant:
         return True
 
     @contextlib.asynccontextmanager
-    async def keeping_alive(self) -> AsyncIterator[None]:
+    async def keeping_alive(self) -> AsyncGenerator[None]:
         """Keeps the credential live while the work inside it runs: beside
         it, every beat, the credential is rotated when due, as a turn
         rotates it, and a failure it outlasts waits for the next beat. A

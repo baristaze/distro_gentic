@@ -158,7 +158,7 @@ async def test_an_expired_loop_is_requeued_and_its_next_run_takes_a_new_epoch(
     lost = await managers.agent_steps.begin_run(dead_ctx, session.id)
     await asyncio.sleep(0.05)
 
-    await build_loop(container)._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await build_loop(container)._sweep_once()
 
     again = await managers.work.claim(
         request(), lane, [AgentSessionWorkKind.LOOP], "runner-next", timedelta(minutes=1)
@@ -231,7 +231,7 @@ async def test_a_hold_nobody_settled_settles_whole_once_its_call_is_past(
     usage = Billed(usage=Spend(cost_micros=250, tokens=40))
     first = await container.managers.spend_budget_gate.settle(owner, settled.id, usage)
 
-    await build_loop(container)._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await build_loop(container)._sweep_once()
 
     whole = await settlement(container, owner.org_id, stale)
     assert whole is not None and isinstance(whole.bill, BillUnknown)

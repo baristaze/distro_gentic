@@ -380,7 +380,7 @@ def test_the_platforms_kinds_go_through_the_same_registries(managers: PlatformMa
     assert [spec.name for spec in platform_claimant_kinds()] == [HOST]
     placement = managers.placement
     assert isinstance(placement, PlacementManagerImpl)
-    held = placement._kinds  # pyright: ignore[reportPrivateUsage] (the root's one registry)
+    held = placement._kinds
     assert {spec.name for spec in held} == platforms | {RENDER}
     assert claimed_by(held, BATCH) == {RENDER} and claimed_by(held, "greedy") == frozenset()
     platform = ScriptedExecutor()
@@ -404,7 +404,7 @@ def engine_ceilings(managers: PlatformManagers) -> ToolPolicyLayer:
     tools: object = managers.tools
     while hasattr(tools, "_inner"):
         tools = getattr(tools, "_inner")  # noqa: B009 (each layer's own field)
-    return tools._options.ceilings  # pyright: ignore[reportAttributeAccessIssue]
+    return tools._options.ceilings  # ty: ignore[missing-union-attribute]
 
 
 def test_a_products_class_holds_its_ceiling_whatever_the_tenant_allows(tmp_path: Path) -> None:

@@ -55,6 +55,7 @@ import asyncio
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from itertools import count
 from pathlib import Path
@@ -295,7 +296,7 @@ def write_script(path: Path, scene: str | None = None) -> None:
         usage=Usage(input=160, output=40),
         model=SONNET,
     )
-    scenes = {
+    scenes: dict[str, Callable[[], list[Turn]]] = {
         "software_engineer": software_engineer_scene,
         "support": support_scene,
         "sharing": lambda: [reply] * 2,
@@ -765,7 +766,8 @@ async def run_one(client: Any, headers: dict[str, str], work: Path) -> None:
     held = await client.get(f"/v1/hosts/me/exec/{item_id}", headers=headers)
     held.raise_for_status()
     request = held.json()["request"]
-    ran = await asyncio.to_thread(
+    # ty reads subprocess.run through to_thread as all of its overloads at once.
+    ran: subprocess.CompletedProcess[str] = await asyncio.to_thread(  # ty: ignore[invalid-assignment]
         subprocess.run,
         request["argv"],
         cwd=work / request.get("cwd", "."),

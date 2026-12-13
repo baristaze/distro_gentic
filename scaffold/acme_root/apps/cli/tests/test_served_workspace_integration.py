@@ -527,13 +527,14 @@ async def test_a_local_session_in_an_agent_project_syncs_and_runs_under_the_read
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert GIT is not None
+
     # The runner reads the agent project's repository from this disk, as a
     # deployed one does not.
-    monkeypatch.setattr(
-        platform_root,
-        "RepositoryReaderGitImpl",
-        lambda **options: RepositoryReaderGitImpl(**{**options, "on_disk": True}),
-    )
+    def from_disk(**options: Any) -> RepositoryReaderGitImpl:
+        options["on_disk"] = True
+        return RepositoryReaderGitImpl(**options)
+
+    monkeypatch.setattr(platform_root, "RepositoryReaderGitImpl", from_disk)
     runner = await a_runner(api, a_remote(tmp_path))
     agent_project = make_agent_project()
     await api.container.storage.get_agent_project_storage().create_agent_project(

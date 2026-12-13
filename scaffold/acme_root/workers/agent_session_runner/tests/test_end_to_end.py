@@ -41,7 +41,7 @@ import sys
 import threading
 import time
 import zipfile
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -298,7 +298,7 @@ async def stack(emptied: None, tmp_path: Path) -> AsyncIterator[Stack]:
 
 
 @asynccontextmanager
-async def a_stack(tmp_path: Path, kinds: tuple[AgentKind, ...]) -> AsyncIterator[Stack]:
+async def a_stack(tmp_path: Path, kinds: tuple[AgentKind, ...]) -> AsyncGenerator[Stack]:
     """The API over the stack, with `kinds` beside the platform's own."""
     # The developer's tracker and exporter are left off: an error a case
     # raises on purpose is no report. The platform's agents ship over the
@@ -913,7 +913,7 @@ async def test_a_real_loop_runs_end_to_end_on_a_live_provider(
         "held_usd": spend.held_cost_micros / 1_000_000,
     }
     assert session["status"] == "idle" and steps[-1]["outcome"] == "succeeded", report
-    assert "tool_response" in report["steps"]  # pyright: ignore[reportOperatorIssue]
+    assert "tool_response" in report["steps"]  # ty: ignore[unsupported-operator]
     assert 0 < spend.spent_cost_micros <= LIVE_SPEND_BUDGET_MICROS and spend.held_cost_micros == 0
 
 

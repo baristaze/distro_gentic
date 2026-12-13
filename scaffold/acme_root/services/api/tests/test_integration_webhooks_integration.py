@@ -55,7 +55,7 @@ async def test_a_delivery_reaches_the_tenant_that_connected_its_installation_ove
             answered = await client.post(ROUTE, content=payload, headers=signed)
             assert answered.status_code == 200, answered.text
         to_ajax, to_bravo = await queued(container)
-        reached = [UUID(sent["delivery"]["org_id"]) for sent in (to_ajax, to_bravo)]  # type: ignore[index]
+        reached = [UUID(sent["delivery"]["org_id"]) for sent in (to_ajax, to_bravo)]  # ty: ignore[not-subscriptable]
         assert reached == [ajax_id, org.id]
 
         for named in (an_installation(), str(ajax_id)):

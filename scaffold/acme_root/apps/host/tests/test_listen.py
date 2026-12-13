@@ -47,7 +47,7 @@ async def waits_of(streams: Streams, jitter: Callable[[], float]) -> list[float]
         waits.append(seconds)
 
     with pytest.raises(Done):
-        await listen(streams, sleep=sleep, jitter=jitter)  # type: ignore[arg-type]
+        await listen(streams, sleep=sleep, jitter=jitter)  # ty: ignore[invalid-argument-type]
     return waits
 
 

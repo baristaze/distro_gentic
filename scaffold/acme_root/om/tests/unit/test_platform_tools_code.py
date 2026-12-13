@@ -35,7 +35,7 @@ async def test_an_edit_changes_exactly_the_place_it_names(tmp_path: Path) -> Non
     workspace = await tools.manager.prepare_agent_workspace(ctx, new_id(), HOST_SPEC)
     cart = Path(workspace.location) / "cart.py"
     cart.write_text(SOURCE)
-    edit = EditFileImpl(unbound)  # pyright: ignore[reportArgumentType]
+    edit = EditFileImpl(unbound)  # ty: ignore[invalid-argument-type]
     # One exact match: that place changes, and every other byte stays.
     response = await called(
         tools,
@@ -94,7 +94,7 @@ async def test_an_edit_that_is_not_one_place_is_refused_and_changes_nothing(
     outside.write_text(SOURCE)
     names = ("cart.py", "aaa.txt", "blob.bin", "big.txt")
     files = {path: path.read_bytes() for path in (*(root / name for name in names), outside)}
-    edit = EditFileImpl(unbound)  # pyright: ignore[reportArgumentType]
+    edit = EditFileImpl(unbound)  # ty: ignore[invalid-argument-type]
     refused = (
         # Two places, then two overlapping ones: the edit lands on neither.
         ({"path": "cart.py", "old_text": "    tax = 0\n"}, "matches 2 places"),

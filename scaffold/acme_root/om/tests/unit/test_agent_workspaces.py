@@ -618,7 +618,7 @@ async def test_what_a_session_delivered_is_read_from_the_workspace_this_host_hol
         ),
     )
     assert isinstance(
-        loop.platform.evidence._work_product,  # pyright: ignore[reportAttributeAccessIssue]
+        loop.platform.evidence._work_product,  # ty: ignore[missing-attribute]
         WorkProductAgentWorkspacesImpl,
     ), "the root reads the evidence's work product from the workspaces"
     agent_session_id = await loop.start("twinned")
@@ -693,7 +693,7 @@ async def test_a_run_that_resumes_before_the_last_release_lands_keeps_its_worksp
         ),
     )
     tools, steps = loop.managers.tools, loop.managers.agent_steps
-    products = loop.platform.evidence._work_product  # pyright: ignore[reportAttributeAccessIssue]
+    products = loop.platform.evidence._work_product  # ty: ignore[missing-attribute]
     assert isinstance(products, WorkProductAgentWorkspacesImpl)
     agent_session_id = await loop.start("twinned")
     await steps.begin_run(loop.owner, agent_session_id)

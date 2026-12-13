@@ -168,7 +168,7 @@ async def api(tmp_path: Path) -> AsyncIterator[Stack]:
     buckets = BucketsLocalImpl(
         tmp_path / "infra" / "buckets", url=f"http://host.lima.internal:{STORE_PORT}"
     )
-    infra._buckets = buckets  # pyright: ignore[reportPrivateUsage]
+    infra._buckets = buckets
     async with stack(tmp_path / "api", storage, infra) as running:
         servers = [
             await served(create_app(running.container), PORT),
@@ -193,8 +193,8 @@ async def runner(api: Stack, image: str, vms: VmsLimaImpl) -> AsyncIterator[Runn
     infra = api.container.infra
     # The runner's VMs are Lima's: its pool starts them, and hands each
     # its seed through the hypervisor's channel.
-    infra._agent_infra = replace(infra._agent_infra, vms=vms)  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
-    infra._platform_infra = PlatformInfra(  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    infra._agent_infra = replace(infra._agent_infra, vms=vms)  # ty: ignore[missing-attribute]
+    infra._platform_infra = PlatformInfra(  # ty: ignore[missing-attribute]
         infra.get_streams(), SeedsChannelImpl(vms, TIMEOUT)
     )
     settings = AgentSessionRunnerSettings.model_validate(

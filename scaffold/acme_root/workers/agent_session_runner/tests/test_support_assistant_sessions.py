@@ -77,9 +77,9 @@ async def test_the_runners_claim_and_the_sweeps_pass_over_a_support_assistants_s
     )
     assert await stalled(rctx) == 1, "the sweep read the session"
     maintenance = build_loop(WorkerContainer.for_tests(storage, infra, platform_agents=agents))
-    await maintenance._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await maintenance._sweep_once()
     runner = build_runner(container)
-    await runner._recover_once()  # pyright: ignore[reportPrivateUsage]
+    await runner._recover_once()
     assert not await managers.work.has_open(owner, AgentSessionWorkKind.LOOP, agent_session_id)
 
     # A loop item that names it anyway is the runner's to complete, unrun.
@@ -112,10 +112,10 @@ async def test_the_runners_claim_and_the_sweeps_pass_over_a_support_assistants_s
     after = await managers.agent_steps.get_agent_steps(owner, agent_session_id, 0, 200)
     assert [step.id for step in after.items] == [step.id for step in before.items]
     twin = providers.get(ProviderName.ANTHROPIC)
-    assert twin.calls == []  # pyright: ignore[reportAttributeAccessIssue]
+    assert twin.calls == []  # ty: ignore[missing-attribute]
 
     # The next question takes the session up, in its request.
-    twin.add(reply(said("It waits on a host.")))  # pyright: ignore[reportAttributeAccessIssue]
+    twin.add(reply(said("It waits on a host.")))  # ty: ignore[missing-attribute]
     await managers.agents.ask(
         owner, Question(id=new_id(), agent_session_id=agent_session_id, text="And now?")
     )

@@ -98,7 +98,7 @@ def ledger_folder(where: Path) -> KindFolder:
     (folder / MANUALS / "answers.md").write_text(LEDGER_MANUAL + "\n", encoding="utf-8")
     module = ModuleType(LEDGER.name)
     module.__file__ = str(folder / "kind.py")
-    module.VERSIONS = (LEDGER,)  # pyright: ignore[reportAttributeAccessIssue]
+    module.VERSIONS = (LEDGER,)  # ty: ignore[missing-attribute]
     return folder_of(module)
 
 

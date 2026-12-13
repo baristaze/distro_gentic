@@ -45,7 +45,7 @@ async def run_member_left(container: WorkerContainer) -> None:
     claimed = await work.claim(request(), "default", [IntakeWorkKind.MEMBER_LEFT], "test", LEASE)
     assert claimed is not None
     ctx, item = claimed
-    await build_loop(container)._handlers[item.kind].handle(ctx, item)  # pyright: ignore[reportPrivateUsage]
+    await build_loop(container)._handlers[item.kind].handle(ctx, item)
     await work.complete(ctx, item)
     # One item a place that ended: nothing else is queued.
     assert (
@@ -136,7 +136,7 @@ async def test_a_stop_between_the_audits_and_the_delete_loses_no_record(
     claimed = await work.claim(request(), "default", [IntakeWorkKind.MEMBER_LEFT], "test", LEASE)
     assert claimed is not None
     ctx, item = claimed
-    handler = build_loop(container)._handlers[item.kind]  # pyright: ignore[reportPrivateUsage]
+    handler = build_loop(container)._handlers[item.kind]
     append = events.append_change_event
 
     async def appended_then_stopped(ctx: TenantContext, entry: ChangeEvent) -> ChangeEvent:

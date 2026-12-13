@@ -8,7 +8,7 @@ the platform's set is read without them."""
 
 import base64
 import json
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
@@ -57,7 +57,7 @@ WRITES = 2
 
 
 @asynccontextmanager
-async def served(container: AppContainer) -> AsyncIterator[tuple[FastAPI, httpx.AsyncClient]]:
+async def served(container: AppContainer) -> AsyncGenerator[tuple[FastAPI, httpx.AsyncClient]]:
     """The app over the container, inside its lifespan, and a client of it."""
     app = create_app(container)
     async with app.router.lifespan_context(app):

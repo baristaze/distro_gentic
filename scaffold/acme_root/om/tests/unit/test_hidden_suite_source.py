@@ -313,7 +313,7 @@ class Ran:
             tar = await self._transport.read_file(workspace, ARCHIVE, 1 << 24)
             with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
                 members = [member for member in archive if member.isfile()]
-                files = {m.name: archive.extractfile(m).read() for m in members}  # pyright: ignore[reportOptionalMemberAccess]
+                files = {m.name: archive.extractfile(m).read() for m in members}  # ty: ignore[missing-union-attribute]
             self.trees.append(files)
             for name, data in files.items():
                 (instance / "tree" / name).parent.mkdir(parents=True, exist_ok=True)

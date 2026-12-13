@@ -174,7 +174,7 @@ def evidence_over(
     product's, by environment."""
     outbox = OutboxStorageMemoryImpl()
     storage = EvidenceStorageMemoryImpl(outbox)
-    members = Members()  # pyright: ignore[reportAbstractUsage] (a partial double)
+    members = Members()  # ty: ignore[abstract-class-instantiation] (a partial double)
     relay = OutboxRelayImpl(outbox, ChangeEventStorageMemoryImpl(), TopicsMemoryImpl())
     work = WorkProductMemoryImpl()
     executor = executor or ScriptedExecutor()

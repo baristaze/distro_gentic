@@ -16,6 +16,7 @@ import sys
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -261,11 +262,12 @@ def gone(path: Path | str) -> bool:
 def reads_from_disk(monkeypatch: pytest.MonkeyPatch) -> None:
     """The reader the runner's root builds, allowed to read the agent project's
     repository from a path, as a deployed one is not."""
-    monkeypatch.setattr(
-        platform_root,
-        "RepositoryReaderGitImpl",
-        lambda **options: RepositoryReaderGitImpl(**{**options, "on_disk": True}),
-    )
+
+    def from_disk(**options: Any) -> RepositoryReaderGitImpl:
+        options["on_disk"] = True
+        return RepositoryReaderGitImpl(**options)
+
+    monkeypatch.setattr(platform_root, "RepositoryReaderGitImpl", from_disk)
 
 
 # Check 1: a pinned agent project's work product is validated on a host of its pool,

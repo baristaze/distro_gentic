@@ -248,7 +248,7 @@ class AgentAutomationStoragePostgresImpl(PgStorageBase, AgentAutomationStorageIn
 
     async def _runs(self, org_id: UUID, stmt: object) -> list[AgentAutomationRun]:
         async with self._session_for(stmt, org_id=org_id) as session:
-            rows = (await session.execute(stmt)).scalars().all()  # type: ignore[call-overload]
+            rows = (await session.execute(stmt)).scalars().all()  # ty: ignore[no-matching-overload]
             return [to_model(row, AgentAutomationRun) for row in rows]
 
     async def purge_tenant(self, org_id: UUID, limit: int) -> int:
