@@ -43,6 +43,7 @@ from acme.om.platform_root import (
 )
 from acme.om.root import TenancyOperatorOptions, TenancyOptions
 from acme.om.storage.root import StorageInterface
+from acme.om.tools.attachments import AttachmentStoreInterface
 from acme.om.tools.manager import ToolsManagerInterface
 from acme.om.trust import KeyProbeInterface
 from acme.om.trust.impl.keys import KeyProbeAbsentImpl, KeyProbeTwinImpl
@@ -97,6 +98,7 @@ def build_platform_api(
     ports: PlatformPorts | None = None,
     platform_agents: PlatformAgents | None = None,
     payments: PaymentProviderInterface | None = None,
+    attachment_store: AttachmentStoreInterface | None = None,
 ) -> PlatformApi:
     """The platform's managers, then its layers, then the services, over
     whichever roots the caller chose. `ports` are the platform's ports the
@@ -114,7 +116,10 @@ def build_platform_api(
     refuses to boot with none. The session runner's `comment` joins the
     catalog over the intake built here, so a kind that names it starts and
     is messaged. `retention` is what a deletion keeps, as the API tells a
-    client."""
+    client. `attachment_store` keeps the bytes of a session's files, the one
+    the session runner and the maintenance worker take too: a person's file
+    kept here through the managers' `attachment_store` is the one the runner
+    reads. None wires the engine's."""
     ports = ports or PlatformPorts()
     held: list[IntakeManagerInterface] = []
     streams = QuestionStreamsImpl()
@@ -201,6 +206,7 @@ def build_platform_api(
                 CommentImpl(lambda: held[0], integrations.get_integration),
                 *example_tools,
             ),
+            attachment_store=attachment_store,
             spend_budget_gate=ports.spend_budget_gate or build_money_gate(storage),
             result_gate=ports.result_gate,
             language_models_layer=matrix.layer,

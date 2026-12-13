@@ -53,6 +53,7 @@ from acme.om.leases import LeasesManagerInterface
 from acme.om.leases.hooks import WaiterInterface
 from acme.om.outbox import OutboxRelayInterface
 from acme.om.privacy import PrivacyManagerInterface
+from acme.om.privacy.impl.attachments import AttachmentSealKeysImpl
 from acme.om.privacy.impl.keys import AgentSessionKeysImpl
 from acme.om.privacy.impl.manager import PrivacyManagerImpl, PrivacyOptions
 from acme.om.privacy.impl.memory_only_agent_steps import AgentStepStorageShapeOnlyImpl
@@ -80,8 +81,8 @@ from acme.om.spend_budgets.pricing import PricingInterface
 from acme.om.storage.root import StorageInterface
 from acme.om.tenancy import TenancyManagerInterface
 from acme.om.tools import ToolRegistry, ToolsManagerInterface
-from acme.om.tools.attachments import AttachmentReaderInterface
-from acme.om.tools.impl.attachments import AttachmentReaderNullImpl
+from acme.om.tools.attachments import AttachmentReaderInterface, AttachmentStoreInterface
+from acme.om.tools.impl.attachments import AttachmentReaderNullImpl, AttachmentStoreSealedImpl
 from acme.om.tools.impl.bases import AgentWorkspaceBases
 from acme.om.tools.impl.manager import ToolsManagerImpl, ToolsOptions
 from acme.om.tools.impl.snapshots import SnapshotStore
@@ -119,6 +120,7 @@ class AgentManagers:
     agents: AgentsManagerInterface
     tools: ToolsManagerInterface
     loop: LoopManagerInterface
+    attachment_store: AttachmentStoreInterface
 
 
 @dataclass(frozen=True)
@@ -160,7 +162,11 @@ class AgentRootOptions:
     engine's own (`native_tools`), of which a session's registry holds those
     its kind names; a tool of the adopter's that takes an engine tool's name
     is refused. `attachment_reader` is what reads an attachment's text for
-    the engine's read tool, None the null that refuses. Then
+    the engine's read tool, None the null that refuses; `attachment_store`
+    what keeps an attachment's bytes, a tool's file and a person's, and
+    reads them for a model's call. None wires the engine's: each file sealed
+    under its session's key in the tenant's bucket, and the managers'
+    `attachment_store` is the store wired. Then
     `domain_classes`, the classes the adopter declares; `stream_sink`, the
     carrier its parts go to, None the quiet null, which drops them;
     `loop_options`; and `loop_hooks`, where a layer above extends each run,
@@ -189,6 +195,7 @@ class AgentRootOptions:
     stream_sink: StreamSinkInterface | None = None
     tool_catalog: tuple[ToolInterface, ...] = ()
     attachment_reader: AttachmentReaderInterface | None = None
+    attachment_store: AttachmentStoreInterface | None = None
     domain_classes: tuple[str, ...] = ()
     loop_options: LoopOptions | None = None
     loop_hooks: LoopHooksInterface | None = None
@@ -214,10 +221,11 @@ async def purge_held(
     managers: AgentManagers, org_id: UUID, agent_session_id: UUID, tree_id: UUID | None
 ) -> None:
     """What the windows, the tools, attribution, and the agents hold of a
-    session the sweep purges: its tool outputs, and its workspace with its
-    transport's records, which go with its history, its authority, and its
-    tree when it was the tree's last session."""
+    session the sweep purges: its tool outputs, its files, and its workspace
+    with its transport's records, which go with its history, its authority,
+    and its tree when it was the tree's last session."""
     await managers.windows.purge_tool_outputs(org_id, agent_session_id)
+    await managers.attachment_store.purge(org_id, agent_session_id)
     await managers.tools.purge_agent_workspace(org_id, agent_session_id)
     await managers.attribution.purge_authority(org_id, agent_session_id)
     if tree_id is not None:
@@ -429,6 +437,13 @@ def build_agent_managers(
     # tenant's: built once, its claim on the cache every worker shares, and
     # scanned as a snapshot is.
     tools_settings = options.tools_options or ToolsOptions()
+    # A file a tool answers with, or a person gives, is content: sealed
+    # under its session's key in the tenant's bucket, as a tool output is.
+    store = options.attachment_store or AttachmentStoreSealedImpl(
+        infra.get_buckets(),
+        AttachmentSealKeysImpl(agent_session_keys, storage.get_privacy_storage()),
+        tools_settings.purge_batch,
+    )
     # Publishing a kind whose loop runs in a request refuses one that would
     # hold a worker's work there, or run unbounded (ADR 1044).
     refusal = request_kind_refusal(
@@ -473,6 +488,7 @@ def build_agent_managers(
             utcnow,
         ),
         fork_points=hooks.fork_points,
+        attachments=store,
     )
     tools = hooks.tools(tools, snapshots=snapshots)
     # A child's report reaches its parent through windows, which bounds it.
@@ -536,6 +552,8 @@ def build_agent_managers(
             leases=leases,
             domain_classes=options.domain_classes,
             hooks=loop_hooks,
+            attachments=store,
         ),
+        attachment_store=store,
     )
     return managers

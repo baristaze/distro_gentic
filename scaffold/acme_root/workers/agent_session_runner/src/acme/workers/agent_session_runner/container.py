@@ -19,7 +19,7 @@ from acme.om.platform_root import PlatformManagers, PlatformPorts
 from acme.om.product_kinds import PRODUCT_KINDS
 from acme.om.storage.impl.postgres import StoragePostgresImpl
 from acme.om.storage.root import StorageInterface
-from acme.om.tools.attachments import AttachmentReaderInterface
+from acme.om.tools.attachments import AttachmentReaderInterface, AttachmentStoreInterface
 from acme.workers.agent_session_runner.platform.container import (
     RunnerPlatform,
     build_runner_platform,
@@ -52,15 +52,19 @@ class RunnerContainer:
         settings: AgentSessionRunnerSettings,
         *,
         attachment_reader: AttachmentReaderInterface | None = None,
+        attachment_store: AttachmentStoreInterface | None = None,
         ports: PlatformPorts | None = None,
     ) -> RunnerContainer:
         """Over the database, the infra, and the providers the settings
         name. `attachment_reader` reads an attachment's text for the
-        engine's read tool, and None refuses every read. `ports` are the
-        product's, among them the evidence's executor and work product;
-        None hands the root `PRODUCT_KINDS` and the platform's own ports,
-        and a product that sets ports of its own sets `kinds=PRODUCT_KINDS`
-        among them, so every process knows the same kinds."""
+        engine's read tool, and None refuses every read. `attachment_store`
+        keeps the bytes of a session's files, the one the API and the
+        maintenance worker take too; None wires the engine's, which keeps
+        each file sealed in the tenant's bucket. `ports` are the product's,
+        among them the evidence's executor and work product; None hands the
+        root `PRODUCT_KINDS` and the platform's own ports, and a product that
+        sets ports of its own sets `kinds=PRODUCT_KINDS` among them, so every
+        process knows the same kinds."""
         storage = StoragePostgresImpl(
             settings.role_urls(),
             settings.role_pools(),
@@ -76,6 +80,7 @@ class RunnerContainer:
             infra,
             integrations,
             attachment_reader=attachment_reader,
+            attachment_store=attachment_store,
             ports=ports or PlatformPorts(kinds=PRODUCT_KINDS),
             platform_agents=shipped_agents(settings, settings.environment),
         )
@@ -89,6 +94,7 @@ class RunnerContainer:
         integrations: IntegrationsInterface,
         *,
         attachment_reader: AttachmentReaderInterface | None = None,
+        attachment_store: AttachmentStoreInterface | None = None,
         ports: PlatformPorts | None = None,
         platform_agents: PlatformAgents | None = None,
         placement_options: PlacementOptions | None = None,
@@ -102,6 +108,7 @@ class RunnerContainer:
             infra,
             integrations,
             attachment_reader=attachment_reader,
+            attachment_store=attachment_store,
             ports=ports,
             platform_agents=platform_agents,
             placement_options=placement_options,

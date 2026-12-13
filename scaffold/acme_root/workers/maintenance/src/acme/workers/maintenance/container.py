@@ -46,6 +46,7 @@ from acme.om.spend_budgets.impl.manager import SpendBudgetsOptions
 from acme.om.storage.impl.postgres import StoragePostgresImpl
 from acme.om.storage.root import StorageInterface
 from acme.om.tenancy.impl.manager import TenancyOptions
+from acme.om.tools.attachments import AttachmentStoreInterface
 from acme.om.tools.impl.manager import ToolsOptions
 from acme.om.work.impl.manager import WorkOptions
 from acme.workers.maintenance.platform.container import WorkerPlatform, worker_platform_options
@@ -87,6 +88,7 @@ def worker_managers(
     settings: MaintenanceSettings,
     ports: PlatformPorts | None = None,
     *,
+    attachment_store: AttachmentStoreInterface | None = None,
     platform_agents: PlatformAgents | None = None,
     intake: Callable[[], IntakeManagerInterface] = intake_absent,
 ) -> PlatformManagers:
@@ -97,7 +99,9 @@ def worker_managers(
     ports the product sets, None each for the platform's own, and their
     `kinds` the product's, which `build` reads from `PRODUCT_KINDS`. Outside
     `local`, a quiet null for any of them, or a budget gate that is not the
-    money gate, is refused at boot.
+    money gate, is refused at boot. `attachment_store` is the product's, the
+    one the session runner and the API are given: a session's purge takes
+    its files through it. None wires the engine's.
 
     The catalog classes every tool a session can name, as the API's and the
     session runner's do, since an intake event, an agent automation's start,
@@ -153,6 +157,7 @@ def worker_managers(
             language_models_options=LanguageModelsOptions(purge_batch=batch),
             tools_options=ToolsOptions(purge_batch=batch),
             tool_catalog=(CommentImpl(intake, integrations.get_integration),),
+            attachment_store=attachment_store,
             spend_budget_gate=ports.spend_budget_gate or build_money_gate(storage),
             result_gate=ports.result_gate,
             language_models_layer=matrix.layer,
@@ -192,7 +197,12 @@ class WorkerContainer:
         return self.integrations.get_operator_identity_provider()
 
     @classmethod
-    def build(cls, settings: MaintenanceSettings) -> WorkerContainer:
+    def build(
+        cls,
+        settings: MaintenanceSettings,
+        *,
+        attachment_store: AttachmentStoreInterface | None = None,
+    ) -> WorkerContainer:
         # The worker is the one process that purges a history, so the one
         # that holds the purge login; it refuses to start without its URL.
         storage = StoragePostgresImpl(
@@ -217,6 +227,7 @@ class WorkerContainer:
             integrations,
             settings,
             PlatformPorts(kinds=PRODUCT_KINDS),
+            attachment_store=attachment_store,
             platform_agents=shipped_agents(settings, settings.environment),
             intake=lambda: held[0].platform.intake,
         )
@@ -232,6 +243,7 @@ class WorkerContainer:
         settings: MaintenanceSettings | None = None,
         integrations: IntegrationsInterface | None = None,
         *,
+        attachment_store: AttachmentStoreInterface | None = None,
         ports: PlatformPorts | None = None,
         platform_agents: PlatformAgents | None = None,
     ) -> WorkerContainer:
@@ -250,6 +262,7 @@ class WorkerContainer:
             integrations,
             settings,
             ports,
+            attachment_store=attachment_store,
             platform_agents=platform_agents,
             intake=lambda: held[0].platform.intake,
         )

@@ -51,7 +51,7 @@ from acme.om.spend_budgets.types.amount import Amount
 from acme.om.storage.impl.memory import StorageMemoryImpl
 from acme.om.storage.root import StorageInterface
 from acme.om.tenancy.rules import permissions_of
-from acme.om.tools.attachments import AttachmentReaderInterface
+from acme.om.tools.attachments import AttachmentReaderInterface, AttachmentStoreInterface
 from acme.om.tools.impl.attachments import AttachmentReaderNullImpl
 from acme.om.tools.impl.manager import ToolsOptions
 from acme.om.tools.native import native_tools
@@ -385,6 +385,7 @@ def loop_over(
     call_gate: Callable[[Managers, Clock], CallGateInterface] | None = None,
     language_models_layer: LanguageModelsLayer | None = None,
     reader: AttachmentReaderInterface | None = None,
+    store: AttachmentStoreInterface | None = None,
     extra: tuple[ToolInterface, ...] = (),
     ceilings: ToolPolicyLayer | None = None,
     sessions: AgentSessionsOptions | None = None,
@@ -398,7 +399,8 @@ def loop_over(
     the loop draws its retry waits from. The loop's catalog holds the
     engine's tools before the suite's, over `reader`, None the null, and
     `extra` after them: a product's own tool, which a kind of `kinds`
-    names. `call_gate` None is the budgets' gate behind the call gate; a
+    names. `store` holds the bytes of the session's files, None the root's
+    own, which the loop reads them through. `call_gate` None is the budgets' gate behind the call gate; a
     suite of a gate of its own builds it from the managers and the clock.
     `language_models_layer` goes to the root as a layer's root hands it in, and the
     loop takes the layer's call credentials. `ceilings` None keeps the
@@ -431,6 +433,7 @@ def loop_over(
             principal_context=live,
             tool_catalog=every,
             attachment_reader=reader,
+            attachment_store=store,
             language_models_layer=language_models_layer,
             tools_options=_tools_options(tools_options, ceilings),
             agent_sessions_options=sessions,
@@ -492,6 +495,7 @@ def loop_over(
         leases=managers.leases,
         hooks=hooks or LoopHooksNullImpl(),
         jitter=jitter,
+        attachments=managers.attachment_store,
     )
     owner = owner or context(Role.OWNER, make_org())
     return Loop(

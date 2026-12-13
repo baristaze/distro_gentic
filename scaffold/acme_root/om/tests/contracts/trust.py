@@ -297,6 +297,7 @@ def trusted(
         sleep,
         leases=managers.leases,
         hooks=LoopHooksNullImpl(),
+        attachments=managers.attachment_store,
     )
     return Trusted(
         infra=infra,
