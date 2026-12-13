@@ -1,7 +1,8 @@
 """Money behind the engine's gate, over the memory storage: a cap and a bill
 read one row of one versioned price table, and every hold, settlement, and
 charge posts to the one ledger; a change of time zone never makes a second
-day's budget inside one real day; an agent kind's month resets at the
+day's budget inside one real day; a call's files are held at the most
+their provider bills; an agent kind's month resets at the
 billing period, and a raise lifts its window alone; a credit counts only
 once its signed confirmation checks out, and a top-up raises no limit; a tenant nobody can
 name to pay spends nothing; a rate limit and a spend limit park apart and
@@ -16,7 +17,9 @@ from uuid import UUID
 import pytest
 
 from acme.integrations.exceptions import DeliveryRefused
-from acme.integrations.model_providers.calls import ModelCall
+from acme.integrations.model_providers.calls import FileData, Message, ModelCall
+from acme.integrations.model_providers.content import DocumentBlock, ImageBlock, TextBlock
+from acme.integrations.model_providers.files import FILE_LIMITS
 from acme.integrations.model_providers.scripted import ScriptedFailure
 from acme.integrations.model_providers.types import ErrorKind, ProviderName, Usage
 from acme.integrations.payments.twin import PaymentProviderTwinImpl
@@ -62,6 +65,7 @@ from acme.om.spend_budgets.impl.pricing import LIST_PRICES
 from acme.om.spend_budgets.pricing import ModelPrice, PriceRow, PriceTable, Rates
 from acme.om.spend_budgets.rules import agent_kind_scope, call_exposure, usage_spend
 from acme.om.spend_budgets.types.amount import Amount, Spend
+from acme.om.spend_budgets.types.exposure import CallShape, PromptCount, PromptSize
 from acme.om.spend_budgets.types.spend_breach import Refusal
 from acme.om.spend_budgets.types.spend_budget import (
     SpendBudgetScope,
@@ -76,10 +80,11 @@ from acme.om.tools.types.policy import Decision, ToolPolicyLayer, ToolPolicyRule
 from acme.om.tools.types.tool import Effect, ToolClass
 from acme.om.windows.gate import CallGateInterface
 from acme.om.windows.impl.gate import CallGateSpendBudgetImpl
-from acme.om.windows.rules import call_shape
+from acme.om.windows.rules import call_shape, prompt_bytes
 
 from contracts.agent_project_storage import in_agent_project
 from contracts.benchmark_storage import operator
+from contracts.factories import make_pdf
 from contracts.loops import ASSISTANT, BUILDER, DELIVERY, Lookup, call, reply, said, use
 from contracts.money import Money, money_over
 from contracts.spend_budget_storage import make_spend_budget
@@ -515,6 +520,72 @@ async def test_a_hold_names_its_sessions_kind_and_agent_project_once_each(
     assert sorted((s.kind, s.key) for s in request.scopes) == sorted(
         (s.kind, s.key) for s in expected
     )
+
+
+async def test_a_calls_image_is_held_at_its_providers_ceiling_and_a_pdf_at_its_fills_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The money call gate holds a call that carries an image at its text's
+    bound plus its provider's ceiling for one image, never the image's bytes
+    as tokens, and a call that carries a PDF at its fill's whole window,
+    each priced from the row in force (ADR 1050)."""
+    money = money_over(tmp_path)
+    await money.open(unit_plan="team")
+    owner = money.loop.owner
+    agent_session_id = await money.loop.start()
+    fills = await money.loop.managers.language_models.resolve_fill_set(
+        owner, agent_session_id, ASSISTANT.roles, Eligibility()
+    )
+    fill = fills.fill_for(MAIN)
+    assert fill is not None
+    price = money.prices.price_at(LIST_PRICES.version, fill.provider.value, fill.model)
+    asked: list[SpendHoldRequest] = []
+    authorize_priced = money.gate.authorize_priced
+
+    async def seen(
+        ctx: TenantContext,
+        request: SpendHoldRequest,
+        priced: PricedAt | None,
+        *,
+        credential: str | None = None,
+        deadline: datetime | None = None,
+    ) -> FundedHold | Refusal:
+        asked.append(request)
+        return await authorize_priced(
+            ctx, request, priced, credential=credential, deadline=deadline
+        )
+
+    monkeypatch.setattr(money.gate, "authorize_priced", seen)
+
+    def carrying(media_type: str, data: bytes) -> ModelCall:
+        file = FileData(attachment_id=new_id(), name="file", media_type=media_type, data=data)
+        named = file.attachment_id
+        if media_type.startswith("image/"):
+            part: ImageBlock | DocumentBlock = ImageBlock(attachment_id=named)
+        else:
+            part = DocumentBlock(attachment_id=named)
+        message = Message(role="user", blocks=(TextBlock(text="See this."), part))
+        return ModelCall(
+            model=fill.model, messages=(message,), max_output_tokens=4_000, files=(file,)
+        )
+
+    def held_at(prompt: int) -> Spend:
+        counted = PromptSize(tokens=prompt, counted_by=PromptCount.UPPER_BOUND)
+        return call_exposure(CallShape(prompt=counted, output_bound=fill.max_output_tokens), price)
+
+    photo = b"\xff\xd8\xff\xe0" + b"\x00" * (3_000_000 - 4)
+    with_photo = carrying("image/jpeg", photo)
+    with_pdf = carrying("application/pdf", make_pdf(2))
+    for model_call in (with_photo, with_pdf):
+        await money.calls.authorize(
+            owner, agent_session_id, spender(owner), MAIN, fill, model_call, credential="platform"
+        )
+
+    image, pdf = (request.exposure for request in asked)
+    text = len(prompt_bytes(with_photo, ()))
+    assert image == held_at(text + FILE_LIMITS[fill.provider].image_tokens)
+    assert image.tokens < len(photo), "never the image's bytes as tokens"
+    assert pdf == held_at(fill.context_window), "the fill's whole window"
 
 
 # A kind's month follows the billing period, and a raise lifts its window alone.
