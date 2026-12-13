@@ -7,7 +7,7 @@ import asyncio
 import json
 import re
 import subprocess
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -270,7 +270,7 @@ async def stack(
     environment: str = "test",
     ports: PlatformPorts | None = None,
     **settings: Any,
-) -> AsyncIterator[Stack]:
+) -> AsyncGenerator[Stack]:
     """Over the memory storage, or over `storage`, where a tenant of its own
     is bootstrapped under a fresh slug, and over the local infra or `infra`,
     running `agent_kinds` and `tools`, or the product's `ports`, as a stack

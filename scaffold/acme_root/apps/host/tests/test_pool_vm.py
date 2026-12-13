@@ -14,7 +14,7 @@ import shutil
 import stat
 import subprocess
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -246,7 +246,7 @@ class _Cloud:
 
     def client(self, service: str, **_: Any) -> Any:
         @asynccontextmanager
-        async def opened() -> AsyncIterator[Ec2Wire]:
+        async def opened() -> AsyncGenerator[Ec2Wire]:
             yield self._ec2
 
         return opened()

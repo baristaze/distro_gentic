@@ -6,7 +6,7 @@ VM's disk is made: `snapshot` and `read` refuse, and a start names the
 pool's image alone. Nothing calls into a VM: `run` and `channel`
 refuse."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
@@ -128,7 +128,7 @@ class Session:
 
     def client(self, service: str, **_: Any) -> Any:
         @asynccontextmanager
-        async def opened() -> AsyncIterator[Ec2]:
+        async def opened() -> AsyncGenerator[Ec2]:
             yield self.ec2
 
         return opened()

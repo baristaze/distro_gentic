@@ -7,7 +7,7 @@ tenant. Each step answers what is there already, so a seed run twice
 writes nothing new. A development seed only: it qualifies the engine's own
 fills by a recorded run, which no deployed matrix takes."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -66,7 +66,7 @@ class Seeded:
 @asynccontextmanager
 async def seed_operator(
     managers: PlatformManagers, rctx: RequestContext
-) -> AsyncIterator[OperatorContext]:
+) -> AsyncGenerator[OperatorContext]:
     """The provisioner, admitted as the grant job admits it: put on the
     allowlist with write, and admitted on an operator token the seed mints,
     holds in this process alone, and ends when it is done."""

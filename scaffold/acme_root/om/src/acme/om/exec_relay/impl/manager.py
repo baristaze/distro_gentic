@@ -1,7 +1,7 @@
 import asyncio
 import base64
 import logging
-from collections.abc import Awaitable, Callable, Iterator, Sequence
+from collections.abc import Awaitable, Callable, Generator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
@@ -818,7 +818,7 @@ class ExecRelayManagerImpl(ExecRelayManagerInterface):
         )
 
     @contextmanager
-    def _waiting(self, org_id: UUID, item_id: UUID) -> Iterator[asyncio.Event]:
+    def _waiting(self, org_id: UUID, item_id: UUID) -> Generator[asyncio.Event]:
         """An event set each time a part or the result of the item lands,
         while it is open."""
         woken = asyncio.Event()
