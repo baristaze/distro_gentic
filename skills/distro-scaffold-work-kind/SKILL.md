@@ -98,7 +98,7 @@ in `om/src/<name>/om/placement/kinds.py`, `StreamKind` in
 | File | Change |
 |------|--------|
 | `om/src/<name>/om/product_kinds.py` | the kind's payload, its lane, and its `WorkKindSpec`; its claimant kind's `ClaimantKindSpec`, unless the product registered it already; with `--stream` or `--reads`, each its `StreamKind`; each in `PRODUCT_KINDS`, the one `ProductKinds` the product declares |
-| `pyproject.toml`, `pyrightconfig.json` (a new claimant kind) | the member `apps/<claimant>` and its distribution `<name>-<claimant>` beside the host's, in each list that names the host's: the workspace's members and sources, the tests' paths, and pyright's |
+| `pyproject.toml`, `ty.toml` (a new claimant kind) | the member `apps/<claimant>` and its distribution `<name>-<claimant>` beside the host's, in each list that names the host's: the workspace's members and sources, the tests' paths, and ty's `src.include` (its `src` and `tests`) and `environment.extra-paths` (its `tests`) |
 | `uv.lock` (a new claimant kind) | `uv lock` once the member is in, then `uv sync --all-packages`, so the gate finds it |
 
 Every process's entry point hands its root `PRODUCT_KINDS`: `build` of
