@@ -70,11 +70,11 @@ def a_request() -> RequestContext:
 
 def service_of(hosts: Hosts, topics: TopicsMemoryImpl, **timing: object) -> HostsServiceImpl:
     return HostsServiceImpl(
-        hosts,  # type: ignore[arg-type]
-        None,  # type: ignore[arg-type]
+        hosts,  # ty: ignore[invalid-argument-type]
+        None,  # ty: ignore[invalid-argument-type]
         topics,
         READERS.get,
-        **{  # type: ignore[arg-type]
+        **{  # ty: ignore[invalid-argument-type]
             "poll": POLL,
             "settle": timedelta(milliseconds=20),
             "spacing": timedelta(milliseconds=20),

@@ -139,32 +139,32 @@ APP = AppContext(type=AppType.PORTAL, version="portal@test")
 def shipped_catalog() -> tuple[ToolInterface, ...]:
     """The engine's tools and the platform's, as the root offers them."""
     engine = native_tools(
-        unbound,  # pyright: ignore[reportArgumentType]
-        unbound,  # pyright: ignore[reportArgumentType]
-        unbound,  # pyright: ignore[reportArgumentType]
-        unbound,  # pyright: ignore[reportArgumentType]
-        unbound,  # pyright: ignore[reportArgumentType]
+        unbound,  # ty: ignore[invalid-argument-type]
+        unbound,  # ty: ignore[invalid-argument-type]
+        unbound,  # ty: ignore[invalid-argument-type]
+        unbound,  # ty: ignore[invalid-argument-type]
+        unbound,  # ty: ignore[invalid-argument-type]
     )
     return *engine, *with_shipped(
         PlatformAgents(corpus=CORPUS),
         (),
         (),
-        sessions=unbound,  # pyright: ignore[reportArgumentType]
-        steps=unbound,  # pyright: ignore[reportArgumentType]
-        agent_projects=unbound,  # pyright: ignore[reportArgumentType]
-        work=unbound,  # pyright: ignore[reportArgumentType]
-        hosts=unbound,  # pyright: ignore[reportArgumentType]
-        exec_relay=unbound,  # pyright: ignore[reportArgumentType]
-        agent_automations=unbound,  # pyright: ignore[reportArgumentType]
-        policies=unbound,  # pyright: ignore[reportArgumentType]
-        agents=unbound,  # pyright: ignore[reportArgumentType]
-        evidence=unbound,  # pyright: ignore[reportArgumentType]
-        agent_workspaces=unbound,  # pyright: ignore[reportArgumentType]
-        intake=unbound,  # pyright: ignore[reportArgumentType]
-        agent_knowledge=unbound,  # pyright: ignore[reportArgumentType]
-        integrations=unbound,  # pyright: ignore[reportArgumentType]
-        budgets=unbound,  # pyright: ignore[reportArgumentType]
-        platform_agents=unbound,  # pyright: ignore[reportArgumentType]
+        sessions=unbound,  # ty: ignore[invalid-argument-type]
+        steps=unbound,  # ty: ignore[invalid-argument-type]
+        agent_projects=unbound,  # ty: ignore[invalid-argument-type]
+        work=unbound,  # ty: ignore[invalid-argument-type]
+        hosts=unbound,  # ty: ignore[invalid-argument-type]
+        exec_relay=unbound,  # ty: ignore[invalid-argument-type]
+        agent_automations=unbound,  # ty: ignore[invalid-argument-type]
+        policies=unbound,  # ty: ignore[invalid-argument-type]
+        agents=unbound,  # ty: ignore[invalid-argument-type]
+        evidence=unbound,  # ty: ignore[invalid-argument-type]
+        agent_workspaces=unbound,  # ty: ignore[invalid-argument-type]
+        intake=unbound,  # ty: ignore[invalid-argument-type]
+        agent_knowledge=unbound,  # ty: ignore[invalid-argument-type]
+        integrations=unbound,  # ty: ignore[invalid-argument-type]
+        budgets=unbound,  # ty: ignore[invalid-argument-type]
+        platform_agents=unbound,  # ty: ignore[invalid-argument-type]
     )
 
 
@@ -201,7 +201,7 @@ def a_policy(platform: Platform, *policy_rules: ToolPolicyRule, version: int) ->
 def items_of(platform: Platform) -> list[WorkItem]:
     work = platform.storage.get_work_storage()
     assert isinstance(work, WorkStorageMemoryImpl)
-    return [item for _, item in work._items.values()]  # pyright: ignore[reportPrivateUsage]
+    return [item for _, item in work._items.values()]
 
 
 # Every shipped agent is a profile over the one loop.

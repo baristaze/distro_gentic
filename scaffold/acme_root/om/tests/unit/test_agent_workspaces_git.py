@@ -396,7 +396,7 @@ async def test_a_notice_written_while_an_attach_syncs_outlives_that_attach(
     git(Path(on_a.location), "push", "-q", "origin", branch)
     (Path(on_a.location) / "notes.txt").write_text("the late run's draft\n")
     await host_b.agent_steps.begin_run(checkout.ctx, agent_session_id)
-    git_b = host_b.agent_workspaces._git  # type: ignore[attr-defined]
+    git_b = host_b.agent_workspaces._git  # ty: ignore[missing-attribute]
     synced = git_b.sync
 
     async def sync_while_a_release_lands(*args: object, **kwargs: object) -> object:

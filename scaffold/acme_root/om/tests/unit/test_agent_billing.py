@@ -784,7 +784,7 @@ async def test_a_jobs_hold_lives_to_its_deadline_and_settles_at_its_reported_cos
     sweep = HoldSweepImpl(
         money.ledger,
         money.gate,
-        OneTenant(owner),  # pyright: ignore[reportAbstractUsage] (a partial double)
+        OneTenant(owner),  # ty: ignore[abstract-class-instantiation] (a partial double)
         ProviderBillsUnknownImpl(),
         HoldSweepOptions(),
         clock=loop.clock,
@@ -830,7 +830,7 @@ async def test_a_job_no_run_settles_is_swept_whole_an_hour_past_its_deadline(
     sweep = HoldSweepImpl(
         money.ledger,
         money.gate,
-        OneTenant(owner),  # pyright: ignore[reportAbstractUsage] (a partial double)
+        OneTenant(owner),  # ty: ignore[abstract-class-instantiation] (a partial double)
         ProviderBillsUnknownImpl(),
         HoldSweepOptions(),
         clock=loop.clock,
@@ -865,7 +865,7 @@ async def test_a_run_that_recovers_a_jobs_call_starts_it_once_under_one_hold(
         if not lost:
             lost.append(True)
             raise RuntimeError("the run is lost here")
-        return await real(*args)  # pyright: ignore[reportArgumentType]
+        return await real(*args)  # ty: ignore[invalid-argument-type]
 
     monkeypatch.setattr(money.calls, "authorize_job", lost_once)
     with pytest.raises(RuntimeError):

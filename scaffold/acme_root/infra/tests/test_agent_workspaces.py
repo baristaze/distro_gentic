@@ -267,7 +267,7 @@ class LocalDocker:
 
     async def __call__(self, *args: str, **kwargs: object) -> DockerReply:
         self.calls.append(args)
-        self.bounds[args[0]] = kwargs["bound"]  # type: ignore[assignment]
+        self.bounds[args[0]] = kwargs["bound"]  # ty: ignore[invalid-assignment]
         self.fed[args[0]] = kwargs.get("stdin")
         if args[:2] == ("image", "inspect") and not self.image_present:
             return DockerReply(1, b"", b"Error: No such image")

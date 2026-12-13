@@ -71,7 +71,7 @@ async def test_a_removed_members_links_go_over_postgres(container: WorkerContain
     for other_ctx, other in others:
         await work.release(other_ctx, other)
     assert ctx.org_id == ann.org_id
-    await build_loop(container)._handlers[item.kind].handle(ctx, item)  # pyright: ignore[reportPrivateUsage]
+    await build_loop(container)._handlers[item.kind].handle(ctx, item)
     await work.complete(ctx, item)
 
     assert await links.read_link(ann.org_id, "chat", chat) is None

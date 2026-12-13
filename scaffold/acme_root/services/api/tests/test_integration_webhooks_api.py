@@ -177,7 +177,7 @@ async def test_a_delivery_reaches_the_tenant_that_connected_its_installation_alo
             answered = await client.post(ROUTE, content=payload, headers=signed)
             assert answered.status_code == 200, answered.text
     to_ajax, to_bravo = await queued(container)
-    assert [UUID(sent["delivery"]["org_id"]) for sent in (to_ajax, to_bravo)] == [ajax, bravo]  # type: ignore[index]
+    assert [UUID(sent["delivery"]["org_id"]) for sent in (to_ajax, to_bravo)] == [ajax, bravo]  # ty: ignore[not-subscriptable]
 
 
 async def test_a_delivery_naming_no_connected_installation_or_an_org_id_queues_nothing(
@@ -221,4 +221,4 @@ async def test_an_installation_is_connected_by_one_tenant_with_the_systems_grant
         payload, signed = a_check(forge, INSTALLATION)
         assert (await client.post(ROUTE, content=payload, headers=signed)).status_code == 200
     (sent,) = await queued(container)
-    assert UUID(sent["delivery"]["org_id"]) == ajax  # type: ignore[index]
+    assert UUID(sent["delivery"]["org_id"]) == ajax  # ty: ignore[not-subscriptable]

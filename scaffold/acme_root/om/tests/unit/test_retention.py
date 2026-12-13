@@ -661,7 +661,7 @@ async def test_a_session_parked_on_a_person_past_its_shapes_life_is_cancelled_th
     assert waiting.shape_expired_at is None and waiting.next_attempt_at is not None
     history = (await steps.get_agent_steps(owner, session.id, 0, 50)).items
     cancels = [s for s in history if isinstance(s.header, ControlHeader)]
-    assert [(s.header.command, s.actor) for s in cancels] == [  # type: ignore[union-attr]
+    assert [(s.header.command, s.actor) for s in cancels] == [  # ty: ignore[missing-union-attribute]
         (ControlCommand.CANCEL, Actor.ENGINE)
     ]
     assert (

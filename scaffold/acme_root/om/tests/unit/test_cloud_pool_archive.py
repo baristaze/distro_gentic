@@ -183,7 +183,7 @@ class Kept:
             search_path=f"{shims}:/usr/bin:/bin",
         )
         inner = self.loop.managers.tools
-        self.snapshots: SnapshotStore = inner._snapshots  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+        self.snapshots: SnapshotStore = inner._snapshots  # ty: ignore[missing-attribute]
         self.tools = ToolsManagerAgentWorkspacesImpl(
             inner,
             self.loop.platform.agent_workspaces,

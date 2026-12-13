@@ -264,7 +264,7 @@ async def test_the_absent_ports_refuse_loudly() -> None:
     manager = EvidenceManagerImpl(
         evidence.storage,
         evidence.members,
-        evidence.manager._relay,  # pyright: ignore[reportPrivateUsage]
+        evidence.manager._relay,
         Executors(ExecutorAbsentImpl()),
         WorkProductAbsentImpl(),
         evidence.agent_projects,

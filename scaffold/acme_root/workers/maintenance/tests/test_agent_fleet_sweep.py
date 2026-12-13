@@ -59,12 +59,12 @@ def builds_a_worker_loop(path: Path) -> bool:
 
 def test_the_maintenance_sweep_carries_the_platforms_duties(tmp_path: Path) -> None:
     loop = build_loop(build_container(tmp_path))
-    duties = set(loop._across)  # pyright: ignore[reportPrivateUsage]
+    duties = set(loop._across)
     # The holds nobody settled, the sessions pending with no loop, and the
     # keys and shape past their retention, beside every purge; the expired
     # leases, loops among them, open every pass of every worker.
     assert {"holds", "stalled_sessions", "retention"} <= duties
-    assert not loop._options.recovery_only  # pyright: ignore[reportPrivateUsage]
+    assert not loop._options.recovery_only
 
 
 def test_a_host_never_runs_the_sweep() -> None:

@@ -65,7 +65,7 @@ def ledger(tmp_path: Path) -> KindFolder:
     )
     module = ModuleType("ledger")
     module.__file__ = str(folder / "kind.py")
-    module.VERSIONS = (LEDGER,)  # pyright: ignore[reportAttributeAccessIssue]
+    module.VERSIONS = (LEDGER,)  # ty: ignore[missing-attribute]
     assert folder_breaches(folder, (LEDGER,), (LEDGER.name, STEADY.name)) == ()
     return folder_of(module)
 

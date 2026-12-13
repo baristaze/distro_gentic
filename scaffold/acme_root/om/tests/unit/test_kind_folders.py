@@ -236,7 +236,7 @@ def test_a_malformed_text_fails_the_check_and_refuses_the_folder(
     assert found.startswith(f"software_engineer/{file}: ") and breach in found, found
     module = ModuleType("software_engineer")
     module.__file__ = str(folder / "kind.py")
-    module.VERSIONS = software_engineer.VERSIONS  # pyright: ignore[reportAttributeAccessIssue]
+    module.VERSIONS = software_engineer.VERSIONS  # ty: ignore[missing-attribute]
     with pytest.raises(UnsafeConfiguration, match=f"software_engineer/{file}"):
         folder_of(module)
 
@@ -269,7 +269,7 @@ def test_a_folder_reads_its_manuals_in_name_order_and_its_entries_with_their_tri
     )
     module = ModuleType("software_engineer")
     module.__file__ = str(folder / "kind.py")
-    module.VERSIONS = software_engineer.VERSIONS  # pyright: ignore[reportAttributeAccessIssue]
+    module.VERSIONS = software_engineer.VERSIONS  # ty: ignore[missing-attribute]
 
     read = folder_of(module)
 

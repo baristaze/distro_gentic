@@ -95,7 +95,7 @@ async def test_one_pass_destroys_an_expired_sessions_key_and_audits_the_report(
     said = "the pump log shows a pressure spike at 14:02"
     await managers.agent_steps.append_inputs(owner, session.id, [a_message(session.id, said)])
 
-    await build_loop(container)._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await build_loop(container)._sweep_once()
 
     steps = (await managers.agent_steps.get_agent_steps(owner, session.id, 0, 10)).items
     assert [step.content.state for step in steps] == [ContentState.ABSENT]

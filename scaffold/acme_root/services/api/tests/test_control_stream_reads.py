@@ -84,7 +84,7 @@ def stream_of(
     topics = TopicsMemoryImpl()
     relay = Relay(clock, topics, burst)
     service = ExecRelayServiceImpl(
-        relay,  # type: ignore[arg-type]
+        relay,  # ty: ignore[invalid-argument-type]
         topics,
         poll=poll,
         spacing=SPACING,

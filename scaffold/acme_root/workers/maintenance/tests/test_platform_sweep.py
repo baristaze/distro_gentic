@@ -76,7 +76,7 @@ async def test_each_tenant_is_ticked_once_a_pass_and_a_failing_tick_stops_nothin
         liveness=container.infra.get_cache(CacheScope.WORKER_LIVENESS),
         options=fast_options(),
     )
-    await loop._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await loop._sweep_once()
     ids = [ctx.org_id for ctx in sorted(contexts, key=lambda ctx: ctx.org_id)]
     assert calls == [(name, org) for org in ids for name in ("broken", "tick", "purge")]
 
@@ -96,7 +96,7 @@ async def test_a_deleted_tenants_matrix_pins_and_choices_go_before_it_is_marked_
     loop = build_loop(container)
 
     for _ in range(3):
-        await loop._sweep_once()  # pyright: ignore[reportPrivateUsage]
+        await loop._sweep_once()
     assert await matrix.read_pin(org_id, pin.agent_session_id) is None
     assert await matrix.read_overrides(org_id, 10) == []
     marked = await container.storage.get_tenancy_storage().read_org(org_id)
@@ -124,7 +124,7 @@ async def test_a_deleted_tenants_account_goes_and_it_is_marked_purged_with_its_m
     tenancy = container.storage.get_tenancy_storage()
 
     for _ in range(3):
-        await loop._sweep_once()  # pyright: ignore[reportPrivateUsage]
+        await loop._sweep_once()
     assert await accounts.read_spend_account(org_id) is None
     assert await ledger.count_tenant(org_id, 10) > 0, "the hold and its counts stay"
     marked = await tenancy.read_org(org_id)
@@ -155,15 +155,15 @@ async def test_a_pass_sets_the_platforms_gauges_whole_by_their_labels(tmp_path: 
     loop = sweeping(
         container, listed(service_contexts(0)), {}, fast_options(), agent_fleet=agent_fleet
     )
-    await loop._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await loop._sweep_once()
     sample = REGISTRY.get_sample_value
     assert sample("acme_sessions_parked", {"reason": "provider", "age": "under_1h"}) == 4
     assert sample("acme_loops_ready", {"plan_tier": "pro"}) == 2
     assert sample("acme_loops_ready", {"plan_tier": "(own)"}) == 1
     assert sample("acme_hosts", {"state": "online"}) == 3
-    await loop._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await loop._sweep_once()
     assert sample("acme_loops_ready", {"plan_tier": "pro"}) is None
     assert sample("acme_loops_ready", {"plan_tier": "standard"}) == 5
     assert sample("acme_hosts", {"state": "online"}) is None
-    await loop._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await loop._sweep_once()
     assert sample("acme_loops_ready", {"plan_tier": "standard"}) == 5

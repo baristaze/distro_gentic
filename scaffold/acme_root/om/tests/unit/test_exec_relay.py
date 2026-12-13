@@ -159,8 +159,8 @@ def infra(tmp_path: Path) -> InfraLocalImpl:
     """The local infra, whose buckets a VM of the cloud pool reaches at an
     address of its own."""
     infra = InfraLocalImpl(tmp_path)
-    infra._platform_infra = replace(  # pyright: ignore[reportPrivateUsage]
-        infra._platform_infra,  # pyright: ignore[reportPrivateUsage]
+    infra._platform_infra = replace(
+        infra._platform_infra,
         vm_buckets=BucketsLocalImpl(tmp_path / "buckets", url=VM_STORE),
     )
     return infra
@@ -870,7 +870,7 @@ class Flaky:
         if self.failures:
             raise self.failures.pop(0)
         self.read.set()
-        return await self._relay.watch(*args)  # type: ignore[arg-type]
+        return await self._relay.watch(*args)  # ty: ignore[invalid-argument-type]
 
 
 def flaky(wall: Wall) -> tuple[TransportRelayImpl, Flaky]:
@@ -1714,7 +1714,7 @@ async def test_an_upload_its_host_starts_never_costs_the_renewal_that_lands_besi
     row = await host.claim_soon()
     item_id = host.item_id(row)
     data = exec_objects.printed(printed_within(INLINE_BYTES + 1))
-    work = cast(Any, relay)._work  # pyright: ignore[reportPrivateUsage]
+    work = cast(Any, relay)._work
     extend_lease = work.extend_lease
     issued: list[int] = []
 

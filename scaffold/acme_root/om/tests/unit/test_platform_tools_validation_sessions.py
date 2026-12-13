@@ -151,7 +151,7 @@ async def the_worker_runs(platform: Platform) -> None:
 def validations_queued(platform: Platform) -> list[UUID]:
     work = platform.storage.get_work_storage()
     assert isinstance(work, WorkStorageMemoryImpl)
-    items = [item for _, item in work._items.values()]  # pyright: ignore[reportPrivateUsage]
+    items = [item for _, item in work._items.values()]
     return [item.target_id for item in items if item.kind == ValidationWorkKind.VALIDATION]
 
 

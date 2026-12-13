@@ -262,7 +262,7 @@ def test_every_label_a_process_exports_is_bounded() -> None:
     and no label names an id."""
     found = {
         label
-        for collector in REGISTRY._collector_to_names  # pyright: ignore[reportPrivateUsage]
+        for collector in REGISTRY._collector_to_names
         for label in getattr(collector, "_labelnames", ())
     }
     assert found, "this test no longer sees the registered metrics"

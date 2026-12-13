@@ -75,7 +75,7 @@ class Case:
         return case
 
     def deliver(self, **changes: object) -> None:
-        self.evidence.work.deliver(self.ctx.org_id, self.session, delivered(**changes))  # type: ignore[arg-type]
+        self.evidence.work.deliver(self.ctx.org_id, self.session, delivered(**changes))  # ty: ignore[invalid-argument-type]
 
     async def baseline(self) -> None:
         await self.evidence.manager.validate(self.ctx, self.session, RunPurpose.BASELINE)

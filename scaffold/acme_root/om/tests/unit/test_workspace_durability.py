@@ -283,7 +283,7 @@ async def test_a_restored_workspace_keeps_its_tree_and_no_branch_is_brought_over
     assert twin.files[agent_session_id] == b"as the run left it"
     assert git.cuts == [branch] and git.synced == [branch], "no branch was brought over it"
     (record, *_) = await loop.platform.agent_workspaces.kept_snapshots(loop.owner, agent_session_id)
-    assert record.id == taken.header.snapshot.id and not record.on_host, "in the bucket"  # type: ignore[union-attr]
+    assert record.id == taken.header.snapshot.id and not record.on_host, "in the bucket"  # ty: ignore[missing-union-attribute]
 
 
 # A refusal for good of what a prepare asks beyond its isolation.
@@ -468,7 +468,7 @@ def on_host(
         raise AssertionError("the platform's own provider snapshotted a host's workspace")
 
     inner = loop.managers.tools
-    inner.snapshot_agent_workspace = never  # type: ignore[method-assign]
+    inner.snapshot_agent_workspace = never
     tools.append(
         ToolsManagerAgentWorkspacesImpl(
             inner,
@@ -504,7 +504,7 @@ async def test_a_hosted_workspace_is_snapshotted_by_its_host_and_restored_there_
     )
 
     assert step.type is AgentStepType.SNAPSHOTTED and step.header is not None
-    named: AgentWorkspaceSnapshot = step.header.snapshot  # type: ignore[union-attr]
+    named: AgentWorkspaceSnapshot = step.header.snapshot  # ty: ignore[invalid-assignment, missing-union-attribute]
     record = await loop.platform.agent_workspaces.kept_snapshot(loop.owner, named.id)
     assert record is not None and record.on_host and placed.asked == [named.id]
     assert (named.hash, named.size) == (record.hash, record.size)
@@ -530,7 +530,7 @@ async def test_a_hosts_refusal_keeps_no_snapshot_and_a_bucket_snapshot_never_rea
     agent_session_id = await loop.start(KEEPER.name)
     assert await wrote(loop, agent_session_id, "kept in the bucket") is LoopOutcome.SUCCEEDED
     (taken,) = of_type(await loop.history(agent_session_id), AgentStepType.SNAPSHOTTED)
-    in_the_bucket: AgentWorkspaceSnapshot = taken.header.snapshot  # type: ignore[union-attr]
+    in_the_bucket: AgentWorkspaceSnapshot = taken.header.snapshot  # ty: ignore[invalid-assignment, missing-union-attribute]
     tools: list[ToolsManagerAgentWorkspacesImpl] = []
     placed = Placed(tools, new_id())
     on_host(loop, placed, tools)
@@ -601,7 +601,7 @@ async def test_a_cache_vm_is_offered_to_recycle_at_its_runs_end_once_its_work_is
         async def unpushed(*args: Any, **kwargs: Any) -> None:
             raise ValidationFailed("the push did not land")
 
-        loop.platform.agent_workspaces.detach = unpushed  # type: ignore[method-assign]
+        loop.platform.agent_workspaces.detach = unpushed
         with pytest.raises(ValidationFailed):
             await tools.release_agent_workspace(loop.owner, workspace)
     else:

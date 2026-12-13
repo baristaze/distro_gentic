@@ -184,7 +184,7 @@ async def test_a_malformed_agent_automation_is_refused_whole(
 ) -> None:
     ajax = await tenant(client, container, "ajax")
     body = agent_automation(await agent_project_of(client, ajax.owner))
-    action, limits = dict(body["action"]), dict(body["limits"])  # type: ignore[arg-type]
+    action, limits = dict(body["action"]), dict(body["limits"])  # ty: ignore[no-matching-overload]
     bad = [
         {**body, "trigger": {"kind": "schedule", "every": 30}},
         {**body, "trigger": {"kind": "schedule", "every": 3600, "effects": ["ci_failed"]}},

@@ -156,7 +156,7 @@ async def test_a_run_that_parks_tells_before_its_item_completes(
         told.append(run)
 
     handler = LoopHandlerImpl(
-        Answering(ending(end)),  # pyright: ignore[reportAbstractUsage]
+        Answering(ending(end)),  # ty: ignore[abstract-class-instantiation]
         container.managers.agent_sessions,
         container.managers.kinds,
         notify,
@@ -337,7 +337,7 @@ def test_the_runner_passes_its_lanes_share_to_the_claim(tmp_path: Path) -> None:
     """The cap its claim holds each tenant to on the lane is the one
     placement names for it: the tier's share, else the default."""
     runner = build_runner(runner_over(tmp_path), "loop:standard")
-    options = runner._options  # pyright: ignore[reportPrivateUsage]
+    options = runner._options
     assert options.tenant_cap == PlacementOptions().default_share
     assert loop_options(settings(), "loop:pro", 3).tenant_cap == 3
 
@@ -347,7 +347,7 @@ def test_the_runners_sweep_lets_go_of_what_its_host_holds(tmp_path: Path) -> Non
     instances its host holds that no run accounts for, and the cloud pool's
     VMs, which it starts and lets go."""
     runner = runner_over(tmp_path)
-    duties = build_runner(runner)._across  # pyright: ignore[reportPrivateUsage]
+    duties = build_runner(runner)._across
     assert set(duties) == {"workspaces", "cloud_pool"}
     assert isinstance(duties["workspaces"], HeldWorkspacesSweep)
     assert duties["cloud_pool"] == runner.managers.cloud_pool.sweep
@@ -475,7 +475,7 @@ async def test_a_call_the_runner_settles_counts_its_tokens_and_its_spend(tmp_pat
     assert published is not None
     labels = {"matrix_version": str(published.number), "plan_tier": DEFAULT_TIER}
     twin = container.integrations.get_model_providers().get(ProviderName.ANTHROPIC)
-    twin.add(answers("It times out when the cache flushes early."))  # pyright: ignore[reportAttributeAccessIssue]
+    twin.add(answers("It times out when the cache flushes early."))  # ty: ignore[missing-attribute]
     before = (
         counted("acme_model_tokens_total", **labels, kind="input"),
         counted("acme_model_tokens_total", **labels, kind="output"),

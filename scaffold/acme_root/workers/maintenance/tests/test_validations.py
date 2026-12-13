@@ -81,7 +81,7 @@ async def test_the_worker_runs_a_validation_session_once_to_its_record(tmp_path:
     )
     owner = await sign_in(container)
     agent_session_id = await started(container, owner, "unit")
-    handler = build_loop(container)._handlers[ValidationWorkKind.VALIDATION]  # pyright: ignore[reportPrivateUsage]
+    handler = build_loop(container)._handlers[ValidationWorkKind.VALIDATION]
 
     ctx, item = await claimed(container)
     assert item.target_id == agent_session_id
@@ -111,7 +111,7 @@ async def test_a_check_its_policy_no_longer_declares_fails_for_good(tmp_path: Pa
     await evidence.write_policy(
         owner, policy.model_copy(update={"checks": renamed, "requirements": ()})
     )
-    handler = build_loop(container)._handlers[ValidationWorkKind.VALIDATION]  # pyright: ignore[reportPrivateUsage]
+    handler = build_loop(container)._handlers[ValidationWorkKind.VALIDATION]
 
     ctx, item = await claimed(container)
     with pytest.raises(WorkRefused, match="declares no check unit"):
@@ -136,7 +136,7 @@ async def test_a_check_naming_a_products_executor_runs_on_it(tmp_path: Path) -> 
     )
     owner = await sign_in(container)
     agent_session_id = await started(container, owner, "unit", executor="batch")
-    handler = build_loop(container)._handlers[ValidationWorkKind.VALIDATION]  # pyright: ignore[reportPrivateUsage]
+    handler = build_loop(container)._handlers[ValidationWorkKind.VALIDATION]
 
     ctx, item = await claimed(container)
     await handler.handle(ctx, item)
@@ -157,7 +157,7 @@ async def test_a_check_whose_work_fails_on_its_last_attempt_reads_refused(
     owner = await sign_in(container)
     agent_session_id = await started(container, owner, "unit")
     loop = build_loop(container)
-    handler = loop._handlers[ValidationWorkKind.VALIDATION]  # pyright: ignore[reportPrivateUsage]
+    handler = loop._handlers[ValidationWorkKind.VALIDATION]
     sessions = container.managers.platform_agents
 
     ctx, item = await claimed(container)
@@ -169,7 +169,7 @@ async def test_a_check_whose_work_fails_on_its_last_attempt_reads_refused(
 
     # The last attempt, settled as the loop settles it.
     last = item.model_copy(update={"attempts": item.max_attempts})
-    await loop._handle(ctx, last)  # pyright: ignore[reportPrivateUsage]
+    await loop._handle(ctx, last)
 
     refused = await sessions.get_validation(owner, agent_session_id)
     assert refused.status is ValidationStatus.REFUSED

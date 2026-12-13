@@ -67,7 +67,7 @@ class Ec2:
         found = [i for i in self.images.values() if i["ImageId"] in request["ImageIds"]]
         if not found:
             error = {"Error": {"Code": "InvalidAMIID.NotFound", "Message": "no such image"}}
-            raise ClientError(error, "DescribeImages")  # type: ignore[arg-type]
+            raise ClientError(error, "DescribeImages")
         return {"Images": found}
 
     async def stop_instances(self, **request: Any) -> dict[str, Any]:
@@ -142,7 +142,7 @@ async def no_wait(_: float) -> None:
 async def cloud() -> AsyncIterator[tuple[VmsEc2Impl, Ec2]]:
     ec2 = Ec2()
     vms = VmsEc2Impl(
-        Session(ec2),  # type: ignore[arg-type]
+        Session(ec2),  # ty: ignore[invalid-argument-type]
         region="eu-west-1",
         timeout=timedelta(seconds=10),
         boot=timedelta(seconds=30),
@@ -258,7 +258,7 @@ async def test_nothing_calls_into_a_vm(cloud: tuple[VmsEc2Impl, Ec2]) -> None:
 
 async def test_a_probe_names_the_template_and_groups_it_misses() -> None:
     vms = VmsEc2Impl(
-        Session(Ec2()),  # type: ignore[arg-type]
+        Session(Ec2()),  # ty: ignore[invalid-argument-type]
         region="eu-west-1",
         timeout=timedelta(seconds=10),
         boot=timedelta(seconds=30),

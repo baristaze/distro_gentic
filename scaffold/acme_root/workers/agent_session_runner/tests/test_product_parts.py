@@ -156,7 +156,7 @@ async def test_a_products_kind_starts_through_the_api_and_runs_in_the_runner(
 
     twin = processes.runner.integrations.get_model_providers().get(ProviderName.ANTHROPIC)
     asks = ToolUseBlock(id=f"use_{new_id().hex[:12]}", name=ReadTitleImpl.SPEC.name, input={})
-    twin.add(  # pyright: ignore[reportAttributeAccessIssue]
+    twin.add(  # ty: ignore[missing-attribute]
         ModelReply(
             blocks=(TextBlock(text="Reading the title."), asks),
             stop_reason=StopReason.TOOL_USE,
@@ -164,7 +164,7 @@ async def test_a_products_kind_starts_through_the_api_and_runs_in_the_runner(
             model=SONNET,
         )
     )
-    twin.add(answers("It is the ledger that will not balance."))  # pyright: ignore[reportAttributeAccessIssue]
+    twin.add(answers("It is the ledger that will not balance."))  # ty: ignore[missing-attribute]
     said = await client.post(
         f"/v1/agent-sessions/{agent_session_id}/messages",
         headers=created(headers),
@@ -188,7 +188,7 @@ async def test_a_products_kind_starts_through_the_api_and_runs_in_the_runner(
 
     assert processes.read == [TITLE], "the product's tool ran in the runner, reading its manager"
     assert status == AgentSessionStatus.IDLE.value
-    standing = [block.text for block in twin.calls[0].system if LEDGER_MANUAL in block.text]  # pyright: ignore[reportAttributeAccessIssue]
+    standing = [block.text for block in twin.calls[0].system if LEDGER_MANUAL in block.text]  # ty: ignore[missing-attribute]
     assert len(standing) == (1 if processes.folder else 0), "a folder's manual reaches the model"
 
 

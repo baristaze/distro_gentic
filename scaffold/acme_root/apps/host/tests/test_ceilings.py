@@ -191,7 +191,7 @@ def test_nothing_an_item_carries_widens_a_ceiling() -> None:
         "people_commands: a person's command, which this host does not accept"
     ]
     with pytest.raises(dataclasses.FrozenInstanceError):
-        CEILINGS.people_commands = True  # type: ignore[misc]
+        CEILINGS.people_commands = True  # ty: ignore[invalid-assignment]
     assert CEILINGS.people_commands is False
 
 
