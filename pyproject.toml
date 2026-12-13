@@ -32,8 +32,8 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 # The scaffold's checkers, which tests/test_distro_check.py reads, are
-# typed by the scaffold's pyright, on the Python a copy pins; the scripts
-# keep the 3.10 floor above, so here they read as Any.
+# typed by the scaffold's ty, on the Python a copy pins; the scripts keep
+# the 3.10 floor above, so here they read as Any.
 [[tool.mypy.overrides]]
 module = ["acme.*"]
 ignore_missing_imports = true
