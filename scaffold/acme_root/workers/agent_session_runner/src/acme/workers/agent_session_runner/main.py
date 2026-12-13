@@ -32,7 +32,7 @@ from acme.om.agent_sessions.kinds import AgentSessionWorkKind
 from acme.om.placement.rules import LOOP_LANE_PREFIX, tier_label
 from acme.om.platform_root import PlatformPorts
 from acme.om.root import KINDS
-from acme.om.tools.attachments import AttachmentReaderInterface
+from acme.om.tools.attachments import AttachmentReaderInterface, AttachmentStoreInterface
 from acme.workers.agent_session_runner.container import RunnerContainer
 from acme.workers.agent_session_runner.runs import LoopHandlerImpl
 from acme.workers.agent_session_runner.settings import AgentSessionRunnerSettings
@@ -137,12 +137,15 @@ async def serve(
     lane: str | None,
     *,
     attachment_reader: AttachmentReaderInterface | None = None,
+    attachment_store: AttachmentStoreInterface | None = None,
     ports: PlatformPorts | None = None,
 ) -> int:
     settings = AgentSessionRunnerSettings()
     boot(settings)
     lane = claimed_lane(settings, lane)  # refused before anything opens
-    container = RunnerContainer.build(settings, attachment_reader=attachment_reader, ports=ports)
+    container = RunnerContainer.build(
+        settings, attachment_reader=attachment_reader, attachment_store=attachment_store, ports=ports
+    )
     await container.start()
     runner = build_runner(container, lane)
     running = asyncio.get_running_loop()
@@ -189,13 +192,15 @@ def main(
     argv: list[str] | None = None,
     *,
     attachment_reader: AttachmentReaderInterface | None = None,
+    attachment_store: AttachmentStoreInterface | None = None,
     ports: PlatformPorts | None = None,
 ) -> int:
     """`attachment_reader` reads an attachment's text for the engine's read
-    tool, None refusing every read. `ports` are the platform's ports a
-    product's own entry point sets, `kinds=PRODUCT_KINDS` among them; None
-    hands the root `PRODUCT_KINDS` and the platform's own ports
-    (`RunnerContainer.build`)."""
+    tool, None refusing every read. `attachment_store` keeps the bytes of a
+    session's files, None reading and keeping no file. `ports` are the
+    platform's ports a product's own entry point sets, `kinds=PRODUCT_KINDS`
+    among them; None hands the root `PRODUCT_KINDS` and the platform's own
+    ports (`RunnerContainer.build`)."""
     parser = argparse.ArgumentParser(prog="acme-agent-session-runner")
     sub = parser.add_subparsers(dest="command", required=True)
     p_serve = sub.add_parser("serve", help="claim the loops of agent sessions and run them")
@@ -204,7 +209,14 @@ def main(
     args = parser.parse_args(argv)
     if args.command == "health":
         return health(AgentSessionRunnerSettings())
-    return asyncio.run(serve(args.lane, attachment_reader=attachment_reader, ports=ports))
+    return asyncio.run(
+        serve(
+            args.lane,
+            attachment_reader=attachment_reader,
+            attachment_store=attachment_store,
+            ports=ports,
+        )
+    )
 
 
 if __name__ == "__main__":

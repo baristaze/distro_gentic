@@ -45,7 +45,7 @@ from acme.om.platform_root import (
     build_platform_managers,
 )
 from acme.om.storage.root import StorageInterface
-from acme.om.tools.attachments import AttachmentReaderInterface
+from acme.om.tools.attachments import AttachmentReaderInterface, AttachmentStoreInterface
 from acme.om.tools.manager import ToolsManagerInterface
 from acme.om.trust.impl.keys import KeyProbeAbsentImpl
 from acme.om.trust.root import TrustLayer
@@ -93,6 +93,7 @@ def build_runner_platform(
     integrations: IntegrationsInterface,
     *,
     attachment_reader: AttachmentReaderInterface | None = None,
+    attachment_store: AttachmentStoreInterface | None = None,
     ports: PlatformPorts | None = None,
     platform_agents: PlatformAgents | None = None,
     placement_options: PlacementOptions | None = None,
@@ -234,6 +235,7 @@ def build_runner_platform(
             environment=settings.environment,
             tool_catalog=acts,
             attachment_reader=attachment_reader,
+            attachment_store=attachment_store,
             spend_budget_gate=ports.spend_budget_gate or build_money_gate(storage),
             result_gate=ports.result_gate,
             language_models_layer=matrix.layer,
