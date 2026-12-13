@@ -1,8 +1,9 @@
 """A product's attachment store, given to every process that builds a root:
-the API, the session runner, and the maintenance worker. A person's file
-the API keeps through it is the one the runner's call carries, and the
-sweep's purge of the session takes it through that store. Each process's
-entry point hands the store down to its managers."""
+the API, the session runner, and the maintenance worker, or none, when each
+wires the engine's over the tenant's bucket. A person's file the API keeps
+through it is the one the runner's call carries, and the sweep's purge of
+the session takes it through that store. Each process's entry point hands
+the store down to its managers."""
 
 import asyncio
 from datetime import timedelta
@@ -12,6 +13,7 @@ from uuid import UUID
 import pytest
 from runner_support import ABSENT, TOOLS, answers
 
+from acme.infra.buckets import Buckets
 from acme.infra.impl.local import InfraLocalImpl
 from acme.integrations.identity.absent import IdentityProviderAbsentImpl
 from acme.integrations.impl.configured import IntegrationsOverImpl
@@ -25,11 +27,14 @@ from acme.om.agents.types.request import Start
 from acme.om.base import new_id, utcnow
 from acme.om.context import AppContext, AppType, RequestContext, TenantContext
 from acme.om.exceptions import NotFound
+from acme.om.platform_root import PlatformPorts, ProductKinds
 from acme.om.storage.impl.memory import StorageMemoryImpl
 from acme.om.tools.attachments import AttachmentStoreInterface
+from acme.om.tools.impl.attachments import AttachmentStoreSealedImpl, session_prefix
 from acme.services.api import container as api_container
 from acme.services.api.app import create_app
 from acme.services.api.container import AppContainer
+from acme.services.api.seed import seed_platform
 from acme.services.api.settings import ApiSettings
 from acme.workers.agent_session_runner.container import RunnerContainer
 from acme.workers.agent_session_runner.main import build_runner
@@ -40,9 +45,15 @@ from acme.workers.maintenance.container import WorkerContainer
 from acme.workers.maintenance.main import build_loop
 from acme.workers.maintenance.settings import MaintenanceSettings
 
+ROOT = Path(__file__).resolve().parents[3]
+"""The tree's root, where the platform's agents' corpus sits."""
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"a picture of a login form" * 40
 
 APP = AppContext(type=AppType.PORTAL, version="portal@test")
+
+PORTS = PlatformPorts(kinds=ProductKinds(agents=ABSENT, tools=lambda _managers: TOOLS))
+"""The product's kinds, the same in every process."""
 
 
 class ProductStore(AttachmentStoreInterface):
@@ -91,16 +102,15 @@ async def settled(container: RunnerContainer, ctx: TenantContext, agent_session_
     raise AssertionError(f"session {agent_session_id} never settled")
 
 
+@pytest.mark.parametrize("given", [True, False], ids=["the-products", "the-engines"])
 async def test_a_persons_file_the_api_keeps_is_the_one_the_runner_reads_and_the_sweep_purges(
-    tmp_path: Path,
+    given: bool, tmp_path: Path
 ) -> None:
-    store = ProductStore()
+    store = ProductStore() if given else None
     storage = StorageMemoryImpl()
     infra = InfraLocalImpl(tmp_path)
     providers = scripted_model_providers()
-    api = AppContainer.for_tests(
-        storage, infra, agent_kinds=ABSENT, tool_catalog=TOOLS, attachment_store=store
-    )
+    api = AppContainer.for_tests(storage, infra, ports=PORTS, attachment_store=store)
     runner = RunnerContainer.over(
         AgentSessionRunnerSettings.model_validate(
             {"_env_file": None, "environment": "test", "runner_id": "runner-test"}
@@ -108,17 +118,20 @@ async def test_a_persons_file_the_api_keeps_is_the_one_the_runner_reads_and_the_
         storage,
         infra,
         no_identity(providers),
-        agent_kinds=ABSENT,
-        tool_catalog=TOOLS,
+        ports=PORTS,
         attachment_store=store,
     )
-    worker = WorkerContainer.for_tests(storage, infra, attachment_store=store)
+    worker = WorkerContainer.for_tests(storage, infra, ports=PORTS, attachment_store=store)
     for process in (api, runner, worker):
-        assert process.managers.attachment_store is store
+        if store is None:
+            assert isinstance(process.managers.attachment_store, AttachmentStoreSealedImpl)
+        else:
+            assert process.managers.attachment_store is store
 
     owner, _ = await api.managers.tenancy.bootstrap(
         RequestContext(request_id=new_id(), app=APP), "Ajax", "ajax", "ann@example.test", "Ann"
     )
+    await seed_platform(storage, api.managers, owner, ABSENT)
     session = await api.managers.agents.start_agent_session(
         owner, Start(id=new_id(), kind="assistant", title="the login form")
     )
@@ -160,11 +173,22 @@ async def test_a_persons_file_the_api_keeps_is_the_one_the_runner_reads_and_the_
         update={"deleted_at": utcnow() - timedelta(days=days), "version": held.version + 1}
     )
     await sessions.write_agent_session(owner.org_id, marked, held.version, ())
+    bucket = infra.get_buckets()
+    under = session_prefix(session.id)
+    if store is None:
+        assert await bucket.list(owner.org_id, Buckets.ATTACHMENTS, under, 10), "in the bucket"
     await build_loop(worker)._sweep_once()  # pyright: ignore[reportPrivateUsage]
 
     assert await sessions.read_agent_session(owner.org_id, session.id) is None
-    assert store.purged == [(owner.org_id, session.id)], "the purge went through the given store"
-    assert store.held == {}, "the session's file went with it"
+    if store is None:
+        assert await bucket.list(owner.org_id, Buckets.ATTACHMENTS, under, 10) == [], (
+            "the session's file went with it"
+        )
+    else:
+        assert store.purged == [(owner.org_id, session.id)], (
+            "the purge went through the given store"
+        )
+        assert store.held == {}, "the session's file went with it"
 
 
 class Quiet:
@@ -203,6 +227,7 @@ def test_the_maintenance_workers_main_hands_the_products_store_to_its_managers(
                 "_env_file": None,
                 "environment": "test",
                 "worker_id": "maintenance-test",
+                "corpus_root": ROOT,
                 "database_purge_url": "postgresql+asyncpg://acme_purge@127.0.0.1/acme",
             }
         ),
@@ -232,7 +257,9 @@ def test_the_apis_container_hands_the_products_store_to_its_managers(
     monkeypatch.setattr(api_container, "postgres_storage", lambda _: StorageMemoryImpl())
     monkeypatch.setattr(api_container, "InfraConfiguredImpl", lambda _: InfraLocalImpl(tmp_path))
     monkeypatch.setattr(api_container, "IntegrationsConfiguredImpl", lambda *_: no_identity())
-    settings = ApiSettings.model_validate({"_env_file": None, "environment": "test"})
+    settings = ApiSettings.model_validate(
+        {"_env_file": None, "environment": "test", "corpus_root": ROOT}
+    )
 
     app = create_app(AppContainer.build(settings, attachment_store=store))
 

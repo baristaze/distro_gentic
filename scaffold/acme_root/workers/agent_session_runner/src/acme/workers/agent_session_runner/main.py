@@ -144,7 +144,10 @@ async def serve(
     boot(settings)
     lane = claimed_lane(settings, lane)  # refused before anything opens
     container = RunnerContainer.build(
-        settings, attachment_reader=attachment_reader, attachment_store=attachment_store, ports=ports
+        settings,
+        attachment_reader=attachment_reader,
+        attachment_store=attachment_store,
+        ports=ports,
     )
     await container.start()
     runner = build_runner(container, lane)
