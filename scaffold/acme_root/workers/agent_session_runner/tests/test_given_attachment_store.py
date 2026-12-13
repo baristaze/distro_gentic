@@ -152,7 +152,7 @@ async def test_a_persons_file_the_api_keeps_is_the_one_the_runner_reads_and_the_
     )
     await api.managers.agent_sessions.receive(owner, session.id, [said])
     twin = providers.get(ProviderName.ANTHROPIC)
-    twin.add(answers("An email and a password."))  # pyright: ignore[reportAttributeAccessIssue]
+    twin.add(answers("An email and a password."))  # ty: ignore[missing-attribute]
 
     loop = build_runner(runner)
     running = asyncio.create_task(loop.run())
@@ -162,7 +162,7 @@ async def test_a_persons_file_the_api_keeps_is_the_one_the_runner_reads_and_the_
         loop.stop()
         await running
 
-    (call,) = twin.calls  # pyright: ignore[reportAttributeAccessIssue]
+    (call,) = twin.calls  # ty: ignore[missing-attribute]
     assert {file.attachment_id: file.data for file in call.files} == {form.id: PNG}
 
     sessions = storage.get_agent_session_storage()
@@ -177,7 +177,7 @@ async def test_a_persons_file_the_api_keeps_is_the_one_the_runner_reads_and_the_
     under = session_prefix(session.id)
     if store is None:
         assert await bucket.list(owner.org_id, Buckets.ATTACHMENTS, under, 10), "in the bucket"
-    await build_loop(worker)._sweep_once()  # pyright: ignore[reportPrivateUsage]
+    await build_loop(worker)._sweep_once()
 
     assert await sessions.read_agent_session(owner.org_id, session.id) is None
     if store is None:
