@@ -377,6 +377,7 @@ def wired(
         sleep,
         leases=managers.leases,
         hooks=agent_knowledge.loop_hooks(LoopHooksNullImpl()),
+        attachments=managers.attachment_store,
     )
     intake = build_intake(storage, managers, principal_context=members, clock=clock)
     return Wired(
