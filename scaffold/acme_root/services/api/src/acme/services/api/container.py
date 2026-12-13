@@ -27,6 +27,7 @@ from acme.om.root import TenancyOperatorOptions, TenancyOptions
 from acme.om.storage.impl.memory import StorageMemoryImpl
 from acme.om.storage.impl.postgres import StoragePostgresImpl
 from acme.om.storage.root import StorageInterface
+from acme.om.tools.attachments import AttachmentStoreInterface
 from acme.om.watch.stream import StreamServiceInterface
 from acme.services.api.gateway.ratelimit import RateLimit, RateLimitOptions, RefusedAddresses
 from acme.services.api.platform.container import build_platform_api
@@ -179,7 +180,15 @@ class AppContainer:
         self.refused_addresses = RefusedAddresses()
 
     @classmethod
-    def build(cls, settings: ApiSettings) -> AppContainer:
+    def build(
+        cls,
+        settings: ApiSettings,
+        *,
+        attachment_store: AttachmentStoreInterface | None = None,
+    ) -> AppContainer:
+        """Over the database, the infra, and the providers the settings
+        name. A product's own app factory passes its `attachment_store`
+        here and hands the container to `create_app`."""
         return cls.over(
             settings,
             postgres_storage(settings),
@@ -189,6 +198,7 @@ class AppContainer:
             ),
             ports=PlatformPorts(kinds=PRODUCT_KINDS),
             platform_agents=shipped_agents(settings, settings.environment),
+            attachment_store=attachment_store,
         )
 
     @classmethod
@@ -201,6 +211,7 @@ class AppContainer:
         *,
         ports: PlatformPorts | None = None,
         payments: PaymentProviderInterface | None = None,
+        attachment_store: AttachmentStoreInterface | None = None,
     ) -> AppContainer:
         settings = settings or ApiSettings.model_validate(
             {
@@ -210,7 +221,15 @@ class AppContainer:
         )
         # No identity provider unless the test hands one in.
         integrations = integrations or absent_integrations()
-        return cls.over(settings, storage, infra, integrations, ports=ports, payments=payments)
+        return cls.over(
+            settings,
+            storage,
+            infra,
+            integrations,
+            ports=ports,
+            payments=payments,
+            attachment_store=attachment_store,
+        )
 
     @classmethod
     def over(
@@ -223,10 +242,11 @@ class AppContainer:
         ports: PlatformPorts | None = None,
         platform_agents: PlatformAgents | None = None,
         payments: PaymentProviderInterface | None = None,
+        attachment_store: AttachmentStoreInterface | None = None,
     ) -> AppContainer:
         """Managers, then services, over whichever roots the caller chose: the
         platform's, as `platform.container.build_platform_api` builds them with
-        `ports`, `platform_agents`, and `payments`."""
+        `ports`, `platform_agents`, `payments`, and `attachment_store`."""
         platform = build_platform_api(
             settings,
             storage,
@@ -238,6 +258,7 @@ class AppContainer:
             ports=ports,
             platform_agents=platform_agents,
             payments=payments,
+            attachment_store=attachment_store,
         )
         return cls(
             settings,

@@ -197,10 +197,11 @@ def main(
 ) -> int:
     """`attachment_reader` reads an attachment's text for the engine's read
     tool, None refusing every read. `attachment_store` keeps the bytes of a
-    session's files, None reading and keeping no file. `ports` are the
-    platform's ports a product's own entry point sets, `kinds=PRODUCT_KINDS`
-    among them; None hands the root `PRODUCT_KINDS` and the platform's own
-    ports (`RunnerContainer.build`)."""
+    session's files, the one the API and the maintenance worker take too;
+    None wires the engine's. `ports` are the platform's ports a product's
+    own entry point sets, `kinds=PRODUCT_KINDS` among them; None hands the
+    root `PRODUCT_KINDS` and the platform's own ports
+    (`RunnerContainer.build`)."""
     parser = argparse.ArgumentParser(prog="acme-agent-session-runner")
     sub = parser.add_subparsers(dest="command", required=True)
     p_serve = sub.add_parser("serve", help="claim the loops of agent sessions and run them")

@@ -58,12 +58,13 @@ class RunnerContainer:
         """Over the database, the infra, and the providers the settings
         name. `attachment_reader` reads an attachment's text for the
         engine's read tool, and None refuses every read. `attachment_store`
-        keeps the bytes of a session's files, and None reads and keeps no
-        file. `ports` are the product's, among them the evidence's executor
-        and work product; None hands the root `PRODUCT_KINDS` and the
-        platform's own ports, and a product that sets ports of its own sets
-        `kinds=PRODUCT_KINDS` among them, so every process knows the same
-        kinds."""
+        keeps the bytes of a session's files, the one the API and the
+        maintenance worker take too; None wires the engine's, which keeps
+        each file sealed in the tenant's bucket. `ports` are the product's,
+        among them the evidence's executor and work product; None hands the
+        root `PRODUCT_KINDS` and the platform's own ports, and a product that
+        sets ports of its own sets `kinds=PRODUCT_KINDS` among them, so every
+        process knows the same kinds."""
         storage = StoragePostgresImpl(
             settings.role_urls(),
             settings.role_pools(),
