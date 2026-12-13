@@ -92,9 +92,12 @@ the API knows and runs here. A product's tool is built over the managers,
 read when it is called, and reaches the managers of each namespace the
 product declares through them (`products.of`), which the root builds once
 here from `PRODUCT_NAMESPACES`. An entry point that sets ports of its own sets
-`kinds=` among them, as `tests/e2e_runner.py` does. The one part `main`
-takes beside its ports is the reader the engine's read tool reads an
-attachment's text through; with none, every read is refused.
+`kinds=` among them, as `tests/e2e_runner.py` does. `main` takes two
+parts beside its ports. One is the reader the engine's read tool reads
+an attachment's text through; with none, every read is refused. The
+other is the store that keeps a session's files, the one the API and
+the maintenance worker take too; with none, the engine's keeps them
+sealed in the tenant's bucket.
 Its settings carry the prefix `ACME_RUNNER_` for its own knobs, and read the
 rest as every process does (`.env.example`).
 
