@@ -5,6 +5,7 @@ many of them it found still there. Beside it, the product's kinds: a kind
 of its own and a tool that keeps a parcel through the namespace's managers,
 as the root answers them when the tool is called."""
 
+import builtins
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -39,14 +40,14 @@ class Parcels:
     each purge of a tenant found of the tenant's change events."""
 
     events: ChangeEventStorageInterface
-    held: dict[UUID, list[str]] = field(default_factory=lambda: {})
-    found: list[tuple[UUID, int]] = field(default_factory=lambda: [])
+    held: dict[UUID, builtins.list[str]] = field(default_factory=lambda: {})
+    found: builtins.list[tuple[UUID, int]] = field(default_factory=lambda: [])
 
-    async def add(self, ctx: TenantContext, name: str) -> list[str]:
+    async def add(self, ctx: TenantContext, name: str) -> builtins.list[str]:
         self.held.setdefault(ctx.org_id, []).append(name)
         return self.held[ctx.org_id]
 
-    async def list(self, ctx: TenantContext) -> list[str]:
+    async def list(self, ctx: TenantContext) -> builtins.list[str]:
         return self.held.get(ctx.org_id, [])
 
     async def get(self, ctx: TenantContext, name: str) -> str | None:
