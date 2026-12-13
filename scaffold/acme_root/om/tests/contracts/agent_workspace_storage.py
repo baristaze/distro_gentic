@@ -4,6 +4,7 @@ credential. The cases named in `CROSS_TENANT_CASES` are the
 tenant fence's evidence: each one presents another tenant's identifier and
 asserts that nothing is found and nothing changes."""
 
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -90,7 +91,11 @@ def make_snapshot(agent_session_id: UUID, *, on_host: bool = False) -> KeptSnaps
     now = utcnow()
     actor = new_id()
     snapshot_id = new_id()
-    hosted = {"pool_id": new_id(), "host_id": new_id(), "digest": "sha256:" + "ab" * 32}
+    hosted: dict[str, Any] = {
+        "pool_id": new_id(),
+        "host_id": new_id(),
+        "digest": "sha256:" + "ab" * 32,
+    }
     return KeptSnapshot(
         id=snapshot_id,
         created_at=now,

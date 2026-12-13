@@ -404,7 +404,7 @@ async def test_a_file_whose_digest_or_size_does_not_match_is_refused_and_nothing
 ) -> None:
     data = bytes(range(256)) * (2 * MIB // 256) + b"rest"
     other_key = new_key()
-    cases = {
+    cases: dict[str, dict[str, Any]] = {
         "a digest it does not match": {"digest": digest_of(b"another file")},
         "a size short of its bytes": {"size": len(data) - 1},
         "a size past its bytes": {"size": len(data) + 1},

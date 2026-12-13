@@ -23,6 +23,7 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -98,11 +99,12 @@ def remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The agent project's repository on disk, its default branch seeded, and the
     reader the runner's root builds allowed to read a path, as a deployed
     one is not."""
-    monkeypatch.setattr(
-        platform_root,
-        "RepositoryReaderGitImpl",
-        lambda **options: RepositoryReaderGitImpl(**{**options, "on_disk": True}),
-    )
+
+    def from_disk(**options: Any) -> RepositoryReaderGitImpl:
+        options["on_disk"] = True
+        return RepositoryReaderGitImpl(**options)
+
+    monkeypatch.setattr(platform_root, "RepositoryReaderGitImpl", from_disk)
     remote, seed = tmp_path / "remote.git", tmp_path / "seed"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)

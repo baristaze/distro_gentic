@@ -9,6 +9,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -167,7 +168,7 @@ def test_every_question_resolves_to_its_most_specific_matching_row() -> None:
         MatrixRow(key=MatrixKey(size=ModelSize.L), fills=(OPUS, SOL)),
         MatrixRow(key=MatrixKey(role=MAIN, kind="analyst"), fills=(HAIKU, SOL)),
     )
-    values = {
+    values: dict[str, tuple[Any, ...]] = {
         "environment": ("production", "staging"),
         "size": (ModelSize.L, None),
         "role": (MAIN, SUMMARIZER),

@@ -126,7 +126,8 @@ class HostObjects:
         path = self._new_spool()
         opener = Opener(_key(named.key), named.reference, named.size)
         hasher = hashlib.sha256()
-        handle = await asyncio.to_thread(path.open, "wb")
+        # ty reads Path.open through to_thread as all of its overloads at once.
+        handle: IO[bytes] = await asyncio.to_thread(path.open, "wb")  # ty: ignore[invalid-assignment]
         try:
             store = await self._store()
             async with store, store.stream("GET", url) as answer:
@@ -175,7 +176,8 @@ class HostObjects:
         caller removes the spool."""
         spool = self._new_spool()
         hasher = hashlib.sha256()
-        handle = await asyncio.to_thread(spool.open, "wb")
+        # ty reads Path.open through to_thread as all of its overloads at once.
+        handle: IO[bytes] = await asyncio.to_thread(spool.open, "wb")  # ty: ignore[invalid-assignment]
         total = 0
         try:
             while total < max_bytes:
@@ -296,7 +298,8 @@ async def _sealed(
             plain = bytes(view[start : start + length])
             yield await asyncio.to_thread(seal_frame, key, reference, index, last, plain)
         return
-    handle = await asyncio.to_thread(source.path.open, "rb")
+    # ty reads Path.open through to_thread as all of its overloads at once.
+    handle: IO[bytes] = await asyncio.to_thread(source.path.open, "rb")  # ty: ignore[invalid-assignment]
     try:
         for index, last, start, length in frames:
             yield await asyncio.to_thread(

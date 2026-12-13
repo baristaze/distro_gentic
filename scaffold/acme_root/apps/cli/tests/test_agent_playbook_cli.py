@@ -3,10 +3,12 @@ into a session, whose brief arrives as the caller's message, and pinned to
 a kind as its kind manual, listed, and taken away. A name with no version is
 refused with the API's reason."""
 
+from typing import Any
+
 from api_support import AGENT_PROJECT_ID, OWNER
 from cli_support import Stack
 
-AGENT_PLAYBOOK = {
+AGENT_PLAYBOOK: dict[str, Any] = {
     "name": "answer-from-the-ledger",
     "description": "How an assistant answers from the ledger.",
     "body": "1. Quote the ledger's line for each total you give.",

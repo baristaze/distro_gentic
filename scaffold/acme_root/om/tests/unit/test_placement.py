@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Mapping
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -559,14 +560,19 @@ async def test_a_share_is_refused_to_a_reader_an_unknown_org_and_bad_terms(
     managers: PlatformManagers,
 ) -> None:
     owner = await an_owner(managers)
-    terms = {"plan_tier": "pro", "own_lane": False, "concurrency": 2}
+    terms: dict[str, Any] = {"plan_tier": "pro", "own_lane": False, "concurrency": 2}
     with pytest.raises(NotAuthorized):
         await managers.placement_operator.set_share(
             operator(OperatorRole.READ), owner.org_id, **terms
         )
     with pytest.raises(NotFound):
         await managers.placement_operator.set_share(operator(), new_id(), **terms)
-    for bad in ({"plan_tier": "Pro:x"}, {"concurrency": 0}, {"concurrency": 10_001}):
+    bads: tuple[dict[str, Any], ...] = (
+        {"plan_tier": "Pro:x"},
+        {"concurrency": 0},
+        {"concurrency": 10_001},
+    )
+    for bad in bads:
         with pytest.raises(ValidationFailed):
             await managers.placement_operator.set_share(
                 operator(), owner.org_id, **{**terms, **bad}

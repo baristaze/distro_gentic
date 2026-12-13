@@ -111,7 +111,9 @@ class ModelProviderReadingImpl(ModelProviderScriptedImpl):
     ) -> AsyncIterator[StreamPart]:
         if self._turns:
             turn = self._turns.popleft()
-            ModelProviderScriptedImpl.add(self, turn if not callable(turn) else turn(call))
+            ModelProviderScriptedImpl.add(
+                self, turn if isinstance(turn, ModelReply | ScriptedFailure) else turn(call)
+            )
         async for part in super().stream(call, credential=credential):
             yield part
 

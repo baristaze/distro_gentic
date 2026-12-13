@@ -246,5 +246,8 @@ async def test_a_members_handle_reaches_the_server_in_a_sealed_container(
 
 
 async def _docker(*args: str) -> None:
-    done = await asyncio.to_thread(subprocess.run, ["docker", *args], capture_output=True)
+    # ty reads subprocess.run through to_thread as all of its overloads at once.
+    done: subprocess.CompletedProcess[bytes] = await asyncio.to_thread(  # ty: ignore[invalid-assignment]
+        subprocess.run, ["docker", *args], capture_output=True
+    )
     assert done.returncode == 0, done.stderr.decode()

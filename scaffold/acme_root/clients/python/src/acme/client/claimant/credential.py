@@ -68,13 +68,9 @@ def load_credential(path: Path) -> Credential | None:
             return None
         if "host_id" in raw:
             raw["claimant_id"] = raw.pop("host_id")
-        return Credential(
-            **{
-                **raw,
-                "issued_at": datetime.fromisoformat(raw["issued_at"]),
-                "expires_at": datetime.fromisoformat(raw["expires_at"]),
-            }
-        )
+        raw["issued_at"] = datetime.fromisoformat(raw["issued_at"])
+        raw["expires_at"] = datetime.fromisoformat(raw["expires_at"])
+        return Credential(**raw)
     except OSError, ValueError, TypeError, KeyError:
         return None
 
