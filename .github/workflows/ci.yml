@@ -82,10 +82,41 @@ jobs:
       COPY: ${{ github.workspace }}/../${{ matrix.name }}
       # uv sync and uv run fail instead of rewriting a stale uv.lock.
       UV_LOCKED: "1"
+      # Whether this job starts the copy's stack, and the Docker Hub username
+      # and token are both set: a step's `if:` cannot read a secret, so the
+      # job hands it this flag and neither value. The username is a variable:
+      # a secret's value is masked wherever it shows, and a job output that
+      # holds it is dropped. The fast gate starts no container and pulls
+      # nothing.
+      DOCKERHUB_SIGN_IN: ${{ matrix.gate != 'fast gate' && vars.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Docker Hub limits anonymous pulls by the runner's address, which
+      # other repositories share, and a refused pull fails the job. With the
+      # variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN set, the
+      # job pulls every image the copy's stack starts as that account, here,
+      # before any step runs the repository's code or a package it installs.
+      # The copy is not made yet, and its compose file names the images the
+      # scaffold's does, so the pull reads the scaffold's. Without the two (a
+      # fork's pull request, a repository that sets none) the three steps are
+      # skipped and the later steps pull anonymously. The sign-in leaves the
+      # token in the runner's Docker config, from this step until the
+      # sign-out two steps below. The pull is the one step that runs beside
+      # it.
+      - name: sign in to Docker Hub, when its username and token are set
+        if: env.DOCKERHUB_SIGN_IN == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: pull the stack's images, signed in
+        if: env.DOCKERHUB_SIGN_IN == 'true'
+        run: docker compose -f scaffold/acme_root/deployment/local/docker-compose.yml pull --quiet
+      - name: sign out of Docker Hub, before any step runs the repository's code
+        if: always() && env.DOCKERHUB_SIGN_IN == 'true'
+        run: docker logout
       - name: read the tool pins
         id: pins
         run: echo "uv=$(sed -n 's|^uv==||p' .github/pins/requirements.txt)" >> "$GITHUB_OUTPUT"
@@ -206,10 +237,28 @@ jobs:
     env:
       COPY: ${{ github.workspace }}/../distro
       UV_LOCKED: "1"
+      # As the scaffold job's flag: true when the username and the token are
+      # both set.
+      DOCKERHUB_SIGN_IN: ${{ vars.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # As in the scaffold job: the release before brings the copy's stack
+      # up, so its images are pulled here, signed in, and the job signs out
+      # before any step runs the repository's code.
+      - name: sign in to Docker Hub, when its username and token are set
+        if: env.DOCKERHUB_SIGN_IN == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: pull the stack's images, signed in
+        if: env.DOCKERHUB_SIGN_IN == 'true'
+        run: docker compose -f scaffold/acme_root/deployment/local/docker-compose.yml pull --quiet
+      - name: sign out of Docker Hub, before any step runs the repository's code
+        if: always() && env.DOCKERHUB_SIGN_IN == 'true'
+        run: docker logout
       - name: read the tool pins
         id: pins
         run: echo "uv=$(sed -n 's|^uv==||p' .github/pins/requirements.txt)" >> "$GITHUB_OUTPUT"
@@ -258,6 +307,9 @@ jobs:
         image: [api, maintenance, agent-session-runner, portal]
     env:
       COPY: ${{ github.workspace }}/../distro
+      # As the scaffold job's flag: true when the username and the token are
+      # both set.
+      DOCKERHUB_SIGN_IN: ${{ vars.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -273,6 +325,18 @@ jobs:
           cache-dependency-glob: scaffold/acme_root/uv.lock
       - name: copy the scaffold under a name of its own
         run: python3 scaffold/new.py "$COPY"
+      # Signed in for the build alone, and skipped without the username and
+      # the token. The sign-in comes after the copy is made and before
+      # buildx, whose builder is an image from Docker Hub too. The token sits
+      # in the runner's Docker config until the sign-out, and the steps
+      # between are Docker's own actions: the Dockerfile's steps run inside
+      # BuildKit, which hands them no registry credential.
+      - name: sign in to Docker Hub, when its username and token are set
+        if: env.DOCKERHUB_SIGN_IN == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: build ${{ matrix.image }} without pushing
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -282,3 +346,6 @@ jobs:
           push: false
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
+      - name: sign out of Docker Hub, once the build ends
+        if: always() && env.DOCKERHUB_SIGN_IN == 'true'
+        run: docker logout

@@ -730,7 +730,16 @@ PULL = re.compile(
     r"docker compose -f deployment/local/docker-compose\.yml( --profile \S+)* pull --quiet"
 )
 BUILD = ("docker/setup-buildx-action@", "docker/build-push-action@")
-STARTS_A_CONTAINER = ("make infra-up", "make devx-up", "scripts/release_before.sh", *BUILD)
+# The host's check builds its machine on the one image its Dockerfile names.
+HOST_CHECK = "make host-check"
+HOST_CHECK_DOCKERFILE = ROOT / "deployment" / "host" / "check" / "check.Dockerfile"
+STARTS_A_CONTAINER = (
+    "make infra-up",
+    "make devx-up",
+    "scripts/release_before.sh",
+    HOST_CHECK,
+    *BUILD,
+)
 
 
 def _docker_jobs() -> list[tuple[str, dict]]:
@@ -755,10 +764,12 @@ def test_a_job_that_pulls_an_image_is_signed_in_to_docker_hub_for_the_pull_alone
     dropped, and the token is named by the flag and the sign-in alone."""
     jobs = _docker_jobs()
     assert [name for name, _ in jobs] == [
+        "benchmark.yml:benchmark",
         "ci.yml:integration",
         "ci.yml:release-before",
         "ci.yml:telemetry",
         "ci.yml:images",
+        "ci.yml:host",
         "deploy-staging.yml:images",
     ]
     for name, job in jobs:
@@ -783,6 +794,12 @@ def test_a_job_that_pulls_an_image_is_signed_in_to_docker_hub_for_the_pull_alone
             # package the job installs is there to read the token.
             assert sign_in[0] == 1 and "actions/checkout@" in steps[0]["uses"], name
             assert len(between) == 1 and between[0]["if"] == SIGNED_IN, name
+            if HOST_CHECK in after:
+                # The check starts no stack: it pulls the one image its
+                # Dockerfile builds on.
+                bases = re.findall(r"^FROM (\S+)", HOST_CHECK_DOCKERFILE.read_text(), re.MULTILINE)
+                assert len(bases) == 1 and between[0]["run"] == f"docker pull {bases[0]}", name
+                continue
             assert PULL.fullmatch(between[0]["run"]), name
             # The devx profiles are pulled where the job starts them.
             devx = "--profile devx --profile devx-seed" in between[0]["run"]

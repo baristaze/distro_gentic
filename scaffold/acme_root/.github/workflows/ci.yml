@@ -270,8 +270,32 @@ jobs:
     name: the host installs and starts under its unit
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Whether the Docker Hub username and token are both set: a step's `if:`
+      # cannot read a secret, so the job hands it this flag and neither value.
+      # The username is a variable: a secret's value is masked wherever it
+      # shows, and a job output that holds it is dropped.
+      DOCKERHUB_SIGN_IN: ${{ vars.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # As the integration job: the check builds its machine on one image
+      # from Docker Hub, the one its Dockerfile names. With the variable
+      # DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN set, the job pulls
+      # it as that account, here, and signs out before the check runs.
+      # Without them the three steps are skipped and the build pulls it
+      # anonymously.
+      - name: sign in to Docker Hub, when its username and token are set
+        if: env.DOCKERHUB_SIGN_IN == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: pull the image the check's machine is built on, signed in
+        if: env.DOCKERHUB_SIGN_IN == 'true'
+        run: docker pull ubuntu:26.04
+      - name: sign out of Docker Hub, before any step runs the repository's code
+        if: always() && env.DOCKERHUB_SIGN_IN == 'true'
+        run: docker logout
       # The runner's AppArmor keeps an unprivileged user from making a user
       # namespace, which a rootless engine needs: lifted on this throwaway
       # runner alone, for the check's machine.

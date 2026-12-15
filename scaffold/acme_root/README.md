@@ -50,7 +50,7 @@ variable, `DOCKERHUB_USERNAME`, and a repository secret,
 `DOCKERHUB_TOKEN`: an access token of that account with the scope
 Docker Hub calls "Public Repo Read-only", the narrowest that pulls a
 public image. Every job that pulls an image then signs in first, in
-`ci.yml` and in `deploy-staging.yml`:
+`ci.yml`, in `deploy-staging.yml`, and in `benchmark.yml`:
 
 ```bash
 gh variable set DOCKERHUB_USERNAME
