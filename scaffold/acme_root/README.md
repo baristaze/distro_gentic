@@ -43,9 +43,10 @@ make test-integration  # the storage contracts over Postgres
 `make help` lists every target and what it does.
 
 CI runs the same gates on every pull request
-(`.github/workflows/ci.yml`). Its jobs pull the stack's images and the
-images' bases from Docker Hub, which limits anonymous pulls by the
-runner's address, and a refused pull fails the job. Set a repository
+(`.github/workflows/ci.yml`). Its jobs pull the stack's images, the
+images a workspace runs on, and the images' bases from Docker Hub,
+which limits anonymous pulls by the runner's address, and a refused
+pull fails the job. Set a repository
 variable, `DOCKERHUB_USERNAME`, and a repository secret,
 `DOCKERHUB_TOKEN`: an access token of that account with the scope
 Docker Hub calls "Public Repo Read-only", the narrowest that pulls a

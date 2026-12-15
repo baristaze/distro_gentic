@@ -16,6 +16,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
 COMPOSE = "scaffold/acme_root/deployment/local/docker-compose.yml"
+# Where the scaffold's code names the two images a container workspace runs
+# on: the default of the provider and of a host, and the default of the
+# settings the integration suite's workspaces are built from.
+SCAFFOLD = ROOT / "scaffold" / "acme_root"
+WORKSPACE_IMAGES = (
+    (SCAFFOLD / "infra/src/acme/infra/agent_workspaces/container.py", r'^DEFAULT_IMAGE = "(\S+)"$'),
+    (SCAFFOLD / "infra/src/acme/infra/agent_root.py", r'^    agent_workspace_image: str = "(\S+)"$'),
+)
 
 SIGNED_IN = "env.DOCKERHUB_SIGN_IN == 'true'"
 SIGN_IN_FLAG = "vars.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}"
@@ -56,6 +64,18 @@ def _docker_jobs() -> list[tuple[str, str]]:
     return found
 
 
+def _suite_images() -> list[str]:
+    """The images the integration suite pulls itself when they are absent,
+    read from where the scaffold's code names them."""
+    found = []
+    for path, pattern in WORKSPACE_IMAGES:
+        names = re.findall(pattern, path.read_text(encoding="utf-8"), flags=re.MULTILINE)
+        assert len(names) == 1, path
+        found += names
+    assert len(set(found)) == len(found)
+    return sorted(found)
+
+
 def _is(step: str, marks: tuple[str, ...]) -> bool:
     return any(mark in step for mark in marks)
 
@@ -89,7 +109,11 @@ def test_a_job_that_pulls_an_image_is_signed_in_to_docker_hub_for_the_pull_alone
             # to read the token.
             assert first == 1 and steps[0].startswith("uses: actions/checkout@"), name
             assert len(between) == 1 and f"if: {SIGNED_IN}\n" in between[0], name
-            assert between[0].rstrip().endswith(f"run: docker compose -f {COMPOSE} pull --quiet"), name
+            # The one pull holds the stack's images and the suite's: a pull
+            # the suite made after the sign-out would be anonymous.
+            pulls = [f"docker compose -f {COMPOSE} pull --quiet"]
+            pulls += [f"docker pull --quiet {image}" for image in _suite_images()]
+            assert between[0].rstrip().endswith("run: |\n" + "\n".join(f"          {pull}" for pull in pulls)), name
         assert "docker/login-action@" not in rest and "DOCKERHUB" not in rest, name
     assert (ROOT / COMPOSE).is_file()
     text = "".join(path.read_text(encoding="utf-8") for path in sorted(WORKFLOWS.glob("*.yml")))

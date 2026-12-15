@@ -16,6 +16,9 @@ from typing import Any
 import pytest
 import yaml
 
+from acme.infra.agent_root import AgentInfraSettings
+from acme.infra.agent_workspaces.container import DEFAULT_IMAGE
+
 ROOT = Path(__file__).resolve().parents[2]
 CREATE = ROOT / "scripts" / "cloud_create.sh"
 NUKE = ROOT / "scripts" / "cloud_nuke.sh"
@@ -733,6 +736,15 @@ BUILD = ("docker/setup-buildx-action@", "docker/build-push-action@")
 # The host's check builds its machine on the one image its Dockerfile names.
 HOST_CHECK = "make host-check"
 HOST_CHECK_DOCKERFILE = ROOT / "deployment" / "host" / "check" / "check.Dockerfile"
+# The integration suite runs a container workspace on two images, and pulls
+# each itself when it is absent: the provider's default, which a host's is
+# held equal to, and the default of the settings its workspaces are built
+# from. A job that runs the suite, its own or the release before's, pulls
+# both with the stack's.
+SUITE = ("make test-integration", "scripts/release_before.sh")
+SUITE_IMAGES = sorted(
+    {DEFAULT_IMAGE, AgentInfraSettings.model_fields["agent_workspace_image"].default}
+)
 STARTS_A_CONTAINER = (
     "make infra-up",
     "make devx-up",
@@ -800,11 +812,25 @@ def test_a_job_that_pulls_an_image_is_signed_in_to_docker_hub_for_the_pull_alone
                 bases = re.findall(r"^FROM (\S+)", HOST_CHECK_DOCKERFILE.read_text(), re.MULTILINE)
                 assert len(bases) == 1 and between[0]["run"] == f"docker pull {bases[0]}", name
                 continue
-            assert PULL.fullmatch(between[0]["run"]), name
+            stack, *suite = between[0]["run"].splitlines()
+            assert PULL.fullmatch(stack), name
+            # The suite's images are pulled where the job runs the suite: a
+            # pull the suite made after the sign-out would be anonymous.
+            runs_the_suite = any(mark in after for mark in SUITE)
+            assert suite == (
+                [f"docker pull --quiet {image}" for image in SUITE_IMAGES] if runs_the_suite else []
+            ), name
             # The devx profiles are pulled where the job starts them.
-            devx = "--profile devx --profile devx-seed" in between[0]["run"]
+            devx = "--profile devx --profile devx-seed" in stack
             assert devx == ("make devx-up" in after), name
     text = "".join(path.read_text() for path in sorted(WORKFLOWS.glob("*.yml")))
+    assert len(SUITE_IMAGES) == 2
+    # No test names a third: an image of Python a test runs is one of the two.
+    tests = [*ROOT.glob("*/tests/**/*.py"), *ROOT.glob("*/*/tests/**/*.py")]
+    named = {
+        image for path in tests for image in re.findall(r'"(python:[^"\s]+)"', path.read_text())
+    }
+    assert tests and named <= set(SUITE_IMAGES), named
     assert "secrets.DOCKERHUB_USERNAME" not in text
     assert text.count("secrets.DOCKERHUB_TOKEN") == 2 * len(jobs)
     assert text.count("DOCKERHUB_TOKEN") == text.count("secrets.DOCKERHUB_TOKEN") + text.count(

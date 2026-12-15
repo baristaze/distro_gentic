@@ -75,7 +75,9 @@ jobs:
       # other repositories share, and a refused pull fails the job. With the
       # variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN set, the
       # job pulls every image its later steps start as that account, here,
-      # before any step runs the repository's code or a package it installs.
+      # before any step runs the repository's code or a package it installs:
+      # the stack's, and the two the integration suite runs a workspace on,
+      # which the suite pulls itself when they are absent.
       # Without them (a fork's pull request, a repository that sets none)
       # the three steps are skipped and the later steps pull anonymously.
       # The sign-in leaves the token in the runner's Docker config, from
@@ -87,9 +89,12 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: pull the stack's images, signed in
+      - name: pull the stack's images and the suite's, signed in
         if: env.DOCKERHUB_SIGN_IN == 'true'
-        run: docker compose -f deployment/local/docker-compose.yml pull --quiet
+        run: |
+          docker compose -f deployment/local/docker-compose.yml pull --quiet
+          docker pull --quiet python:3.14
+          docker pull --quiet python:3.14-slim
       - name: sign out of Docker Hub, before any step runs the repository's code
         if: always() && env.DOCKERHUB_SIGN_IN == 'true'
         run: docker logout
@@ -138,9 +143,12 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: pull the stack's images, signed in
+      - name: pull the stack's images and the suite's, signed in
         if: env.DOCKERHUB_SIGN_IN == 'true'
-        run: docker compose -f deployment/local/docker-compose.yml pull --quiet
+        run: |
+          docker compose -f deployment/local/docker-compose.yml pull --quiet
+          docker pull --quiet python:3.14
+          docker pull --quiet python:3.14-slim
       - name: sign out of Docker Hub, before any step runs the repository's code
         if: always() && env.DOCKERHUB_SIGN_IN == 'true'
         run: docker logout

@@ -97,7 +97,9 @@ jobs:
       # other repositories share, and a refused pull fails the job. With the
       # variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN set, the
       # job pulls every image the copy's stack starts as that account, here,
-      # before any step runs the repository's code or a package it installs.
+      # before any step runs the repository's code or a package it installs,
+      # and with them the two images the integration suite runs a workspace
+      # on, which the suite pulls itself when they are absent.
       # The copy is not made yet, and its compose file names the images the
       # scaffold's does, so the pull reads the scaffold's. Without the two (a
       # fork's pull request, a repository that sets none) the three steps are
@@ -111,9 +113,12 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: pull the stack's images, signed in
+      - name: pull the stack's images and the suite's, signed in
         if: env.DOCKERHUB_SIGN_IN == 'true'
-        run: docker compose -f scaffold/acme_root/deployment/local/docker-compose.yml pull --quiet
+        run: |
+          docker compose -f scaffold/acme_root/deployment/local/docker-compose.yml pull --quiet
+          docker pull --quiet python:3.14
+          docker pull --quiet python:3.14-slim
       - name: sign out of Docker Hub, before any step runs the repository's code
         if: always() && env.DOCKERHUB_SIGN_IN == 'true'
         run: docker logout
@@ -245,17 +250,20 @@ jobs:
         with:
           persist-credentials: false
       # As in the scaffold job: the release before brings the copy's stack
-      # up, so its images are pulled here, signed in, and the job signs out
-      # before any step runs the repository's code.
+      # up and runs its suite, so their images are pulled here, signed in,
+      # and the job signs out before any step runs the repository's code.
       - name: sign in to Docker Hub, when its username and token are set
         if: env.DOCKERHUB_SIGN_IN == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: pull the stack's images, signed in
+      - name: pull the stack's images and the suite's, signed in
         if: env.DOCKERHUB_SIGN_IN == 'true'
-        run: docker compose -f scaffold/acme_root/deployment/local/docker-compose.yml pull --quiet
+        run: |
+          docker compose -f scaffold/acme_root/deployment/local/docker-compose.yml pull --quiet
+          docker pull --quiet python:3.14
+          docker pull --quiet python:3.14-slim
       - name: sign out of Docker Hub, before any step runs the repository's code
         if: always() && env.DOCKERHUB_SIGN_IN == 'true'
         run: docker logout
